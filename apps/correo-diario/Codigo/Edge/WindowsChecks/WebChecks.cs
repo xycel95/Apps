@@ -114,7 +114,7 @@ if(mode==='reader' || mode==='first-failure' || mode==='missing-file' || mode===
     if(mode==='normal-single')read(5,folder.lastElementChild);
 }
 // Exercise a reading pane with quoted content and a separate, collapsed conversation member.
-if(['cards','quoted','header-details','metadata-absent','profile-address'].includes(mode)){
+if(['cards','quoted','header-details','header-mismatch','metadata-absent','profile-address'].includes(mode)){
     const folder=get('folder'),article=get('message');document.querySelector('main').append(article);
     article.setAttribute('aria-label','Panel de lectura');folder.replaceChildren();
     folder.setAttribute('role','listbox');folder.setAttribute('aria-label','Lista de mensajes');
@@ -134,13 +134,13 @@ if(['cards','quoted','header-details','metadata-absent','profile-address'].inclu
                 if(mode==='profile-address'){
                     sender.setAttribute('role','button');sender.setAttribute('aria-haspopup','dialog');
                     sender.onclick=()=>{let pop=document.createElement('div');pop.setAttribute('role','dialog');pop.innerHTML='<h2>Persona de ejemplo</h2><a href="mailto:persona@example.test">Correo electrónico</a><button>Cerrar</button>';document.body.append(pop);pop.querySelector('button').onclick=()=>pop.remove();};
-                }else if(mode==='header-details' || mode==='metadata-absent'){
+                }else if(mode==='header-details' || mode==='header-mismatch' || mode==='metadata-absent'){
                     header.querySelector('time').textContent='Hoy';
-                    if(mode==='header-details'){
+                    if(mode==='header-details' || mode==='header-mismatch'){
                         const more=document.createElement('button');more.setAttribute('aria-label','Más acciones');header.append(more);
                         more.onclick=()=>menu('Ver',()=>menu('Ver detalles del mensaje',()=>{
                             const dialog=document.createElement('div');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-label','Detalles del mensaje');dialog.innerHTML='<textarea readonly></textarea><button>Cerrar</button>';document.body.append(dialog);
-                            dialog.querySelector('textarea').value='From: Persona <cabecera@example.test>\nDate: Tue, 3 Mar 2026 10:11:00 +0000\nSubject: Prueba';dialog.querySelector('button').onclick=()=>dialog.remove();
+                            dialog.querySelector('textarea').value='From: Persona <cabecera@example.test>\nDate: Tue, 3 Mar 2026 10:11:00 +0000\nSubject: '+(mode==='header-mismatch'?'Asunto de otro correo':'Solicitud de muestra '+n);dialog.querySelector('button').onclick=()=>dialog.remove();
                         }));
                     }
                 }else sender.title='autor'+id+'@example.test';
@@ -434,6 +434,8 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Scenario("header-details","Verificados 1 de 1");
             Check(Directory.Exists(Path.Combine(clean,"2026-03-03_11.11_cabecera@example.test_Solicitud de muestra 1")),
                 "las cabeceras oficiales aportan la fecha y el correo del remitente");
+            Scenario("header-mismatch","Verificados 0 de 1");Go("Copiar diagnóstico");
+            Check(Clipboard.GetText().Contains("cambio-mensaje"),"un asunto distinto en los detalles oficiales de un correo individual queda pendiente");
             Scenario("profile-address","Verificados 1 de 1");
             Check(Directory.Exists(Path.Combine(clean,"2026-03-03_11.11_persona@example.test_Solicitud de muestra 1")),"la ficha del remitente resuelve un nombre visible sin dirección");
             var beforeMissing=Directory.GetDirectories(clean).Length;

@@ -1,7 +1,7 @@
 // Bind a menu to the tile or sender which opened it. Never follow a link in the message.
 function outlookControls() {
     if(!/^[a-f0-9]{32}$/.test(arg.token)) return fail("control-cambiado");
-    const token=arg.token, mark='data-cd-disparador', old='data-cd-control-previo';
+    const token=arg.token, mark='data-cd-disparador', old='data-cd-control-previo', emptyMenu='data-cd-menu-vacio';
     const tagged=a=>'['+a+'="'+token+'"]';
     const actionSelector='button,a[href],[role="menuitem"],[role="button"],[role="option"],[tabindex]';
     const nativePopup='[role="menu"],[role="listbox"],[role="dialog"],[role="tooltip"],[data-is-focus-trap-zone],[data-popper-placement],.ms-Callout,.fui-PopoverSurface,[data-lpc-card],.ms-Layer,iframe[title],iframe[aria-label]';
@@ -26,7 +26,7 @@ function outlookControls() {
         }));
     }
     if(operation==="control-clear") {
-        for(const a of [mark,old]) for(const el of all(document,tagged(a))) el.removeAttribute(a);
+        for(const a of [mark,old,emptyMenu]) for(const el of all(document,tagged(a))) el.removeAttribute(a);
         return true;
     }
     if(operation==="file-menu-visible") {
@@ -72,7 +72,7 @@ function outlookControls() {
         const ownPopup=(e,trigger)=>{
             if(!trusted(e) || e.getAttribute(old)===token) return false;
             const menu=e.closest('[role="menu"],.ms-Callout,.fui-MenuPopover,.fui-MenuList,[data-popper-placement]');
-            return menu ? menu.getAttribute(old)!==token : linked(trigger,e) || e.matches('[role="menuitem"]') && !e.closest(tagged(old));
+            return menu ? menu.getAttribute(old)!==token || menu.getAttribute(emptyMenu)===token || linked(trigger,menu) : linked(trigger,e) || e.matches('[role="menuitem"]') && !e.closest(tagged(old));
         };
         const detailPanel=()=>{
             const selectors='[role="dialog"],[role="alertdialog"],dialog[open],[aria-modal="true"],[role="region"][aria-label],[role="region"][aria-labelledby],.ms-Dialog-main,.fui-DialogSurface';
@@ -116,6 +116,10 @@ function outlookControls() {
                 buttons(b.closest('[role="toolbar"],[role="group"],header')).some(c=>replyAction.test(label(c)))));
             const button=unique(candidates);
             if(!button) return null;
+            // A visible but empty menu host is reused by some Outlook layouts. A newly
+            // inserted item may belong to this click while an item visible beforehand cannot.
+            for(const m of all(document,'[role="menu"],.fui-MenuPopover,.fui-MenuList,.ms-Callout,[data-popper-placement]').filter(trusted))
+                if(!all(m,actionSelector).some(trusted)) m.setAttribute(emptyMenu,token);
             for(const e of all(document,nativePopup+',.fui-MenuPopover,[role="menuitem"],[role="region"][aria-label],[role="region"][aria-labelledby],[aria-modal="true"],dialog[open]').filter(trusted)) e.setAttribute(old,token);
             button.setAttribute(mark,token);return button;
         }
