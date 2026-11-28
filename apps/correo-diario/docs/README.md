@@ -28,7 +28,7 @@ Para convertir mensajes EML o MSG que ya tengas en el ordenador, despliega **Arc
 
 ### Comprobaciones de la versión
 
-En Windows se superaron 65 comprobaciones de lectura y archivo y 107 de escritorio. Se exportaron 106 mensajes ficticios mientras otra ventana conservaba el foco y el cursor. Se comprobaron las citas en secciones separadas, los mensajes con el mismo asunto, los cambios de fila, la dirección del remitente en la cabecera desplegada y el diagnóstico del correo abierto. La comprobación en el buzón de trabajo queda pendiente.
+En Windows se superaron 65 comprobaciones de lectura y archivo y 123 de escritorio. Se exportaron 106 mensajes ficticios mientras otra ventana conservaba el foco y el cursor. En un segundo lote de seis mensajes se comprobaron el texto de cada PDF, las citas y el contenido de cuatro adjuntos. También se comprobó que otra pestaña de mensaje, una identidad contradictoria o un cambio de fila no pueden mezclarse con la exportación. La comprobación en el buzón de trabajo queda pendiente.
 
 [Informe de Windows](VALIDACION-WINDOWS.json) · [Comprobación de las descargas](VALIDACION-PUBLICACION.json)
 

@@ -6,6 +6,8 @@ El lector comprueba qué panel de correo identifica Outlook como activo. Para un
 
 Al descargar un archivo, el lector puede seguir verificando la misma fila y los mismos cuerpos ya identificados aunque el menú haya recibido el foco. Si cambia la fila activa o el contenido, descarta la carpeta en preparación. El remitente se obtiene también desde los detalles oficiales de Outlook cuando la fecha con hora ya está en la tarjeta, o desde el campo de correo principal de su ficha de contacto. El diagnóstico señala la fase y el campo que difiere.
 
+Las cinco descargas públicas de 0.8.6 se verificaron por tamaño y SHA-256. En Windows pasaron 65 pruebas de archivo y 123 de escritorio. Las pruebas de Windows verificaron un lote ficticio de seis correos con cuatro adjuntos y, por separado, los paneles montados en segundo plano, los cuerpos en varias partes y los casos de identidad contradictoria.
+
 ## 0.8.5
 
 La identificación de filas admite cambios en el estado de lectura cuando coinciden el identificador estable de Outlook y el asunto de las dos lecturas con el del panel. El lector distingue secciones citadas contiguas y tarjetas con cabeceras, y comprueba el número y la identidad de los miembros antes y después de guardar cada correo. Las identidades ambiguas, las conversaciones incompletas y los cambios de contenido siguen pendientes.
