@@ -67,16 +67,17 @@ function outlookControls() {
         return options[0] || null;
     }
     if(operation.startsWith("details-")) {
-        const detailName=/^(?:(?:ver |mostrar |view |show )?(?:detalles del mensaje|message details)|encabezados (?:de internet|del mensaje)|internet headers)$/i;
+        const detailName=/^(?:(?:(?:ver|mostrar)(?: los)? )?detalles (?:del? (?:mensaje|correo(?: electrónico)?))|(?:(?:view|show) (?:the )?)?message details|encabezados (?:de internet|del mensaje)|internet headers)$/i;
         if(operation==="details-start") {
             const v=view(); if(!v) return null;
             const tiles=attachmentCards(v) || [];
-            const choices=buttons(v.card || v.area).filter(b=>!tiles.some(c=>c.contains(b)) &&
+            const actionsArea=normalCard(v.body) || v.card || v.area;
+            const choices=buttons(actionsArea).filter(b=>!tiles.some(c=>c.contains(b)) &&
                 !!(b.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) &&
-                (words(b).some(t=>/^(?:más (?:acciones|opciones)|more (?:actions|options)|otras acciones)(?:$| (?:para|de|del|for|on) )/i.test(t)) ||
-                 b.getAttribute('aria-haspopup')==='menu' && ['…','...'].includes(label(b))));
+                (words(b).some(t=>/^(?:más (?:acciones|opciones)|more (?:actions|options)|otras acciones)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
+                 b.getAttribute('aria-haspopup')==='menu' && (['…','...'].includes(label(b)) || words(b).some(t=>/^(?:more|más|menú del mensaje|message menu)$/i.test(t)) || !!b.querySelector('[data-icon-name="More" i],[data-icon-name="MoreHorizontal" i]'))));
             const button=unique(choices);if(!button) return null;
-            for(const e of all(document,nativePopup+',[role="menuitem"]').filter(trusted)) e.setAttribute(old,token);
+            for(const e of all(document,nativePopup+',[role="menuitem"],[role="region"][aria-label],[role="region"][aria-labelledby],[aria-modal="true"]').filter(trusted)) e.setAttribute(old,token);
             button.setAttribute(mark,token);return button;
         }
         if(operation==="details-action") {
@@ -88,16 +89,16 @@ function outlookControls() {
             if(direct) return {kind:"details",element:direct};
             return items.length===1?{kind:"submenu",element:items[0]}:null;
         }
-        const panel=unique(all(document,'[role="dialog"],[role="alertdialog"]').filter(p=>trusted(p) && p.getAttribute(old)!==token &&
+        const panel=unique(all(document,'[role="dialog"],[role="alertdialog"],[aria-modal="true"],[role="region"][aria-label],[role="region"][aria-labelledby]').filter(p=>trusted(p) && p.getAttribute(old)!==token &&
             (detailName.test(accessibleName(p)) || all(p,'h1,h2,h3,[role="heading"]').some(e=>display(e) && detailName.test(clean(e.innerText))))));
         if(!panel) return null;
         if(operation==="details-close") return named(buttons(panel),/^(?:cerrar|aceptar|close|ok)$/i);
         const blocks=all(panel,'textarea,pre,[role="textbox"]').filter(display).map(e=>e.value || e.innerText);
         if(!blocks.length) blocks.push(panel.innerText);
         for(const block of blocks) {
-            const fields=String(block).replace(/\r?\n[ \t]+/g,' ');
-            const from=[...fields.matchAll(/^From:[ \t]*(.+)$/gmi)],date=[...fields.matchAll(/^Date:[ \t]*(.+)$/gmi)];
-            if(from.length===1 && date.length===1) return {sender:clean(from[0][1]),date:clean(date[0][1])};
+            const fields=String(block).replace(/\r\n?/g,'\n').replace(/\n[ \t]+/g,' ');
+            const from=[...fields.matchAll(/^(?:From|De):[ \t]*(.+)$/gmi)],date=[...fields.matchAll(/^(?:Date|Fecha):[ \t]*(.+)$/gmi)];
+            if(from.length===1 && date.length<=1) return {sender:clean(from[0][1]),date:clean(date[0]?.[1])};
         }
         return null;
     }
@@ -106,13 +107,32 @@ function outlookControls() {
         const trigger=document.querySelector(tagged(mark));if(!trigger) return null;
         const name=lower(arg.person);
         const popups=all(document,nativePopup).filter(p=>trusted(p) && p.getAttribute(old)!==token && !p.contains(trigger) &&
-            (linked(trigger,p) || name && (lower(p.innerText).includes(name) || lower(accessibleName(p)).includes(name))));
+            (linked(trigger,p) || name && (lower(p.innerText).includes(name) || lower(accessibleName(p)).includes(name)) ||
+            trigger.id && (p.getAttribute('aria-labelledby')||'').split(/\s+/).includes(trigger.id)));
         const p=unique(popups.filter(el=>!popups.some(child=>child!==el && el.contains(child))));
         if(!p) return null;
         if(operation==="sender-close") return named(buttons(p),/^(?:cerrar(?: tarjeta(?: de perfil)?)?|close(?: profile card)?)$/i);
+        // An associated person's card may also list colleagues. Prefer its explicit mail field.
+        const contactField=/^(?:dirección de (?:correo(?: electrónico)?|email)|correo(?: electrónico)?|e-?mail(?: address)?)[\s:·]/i;
+        const primary=all(p,'[aria-label],[title],dt,th,label').filter(trusted);
+        const own=new Set();
+        for(const field of primary) {
+            if(field.closest('[role="listitem"],[data-app-section="RelatedPeople" i]')) continue;
+            const names=[accessibleName(field),field.title,field.matches('dt,th,label')?clean(field.innerText):''];
+            for(const description of names.filter(Boolean)) {
+                if(!contactField.test(description+' ')) continue;
+                const values=email(description);
+                if(!values.length) {
+                    const value=field.matches('dt,th,label')?field.nextElementSibling:field;
+                    if(value && trusted(value)) values.push(...email([value.innerText,value.title,value.getAttribute('href')?.split('?')[0]].join(' ')));
+                }
+                for(const a of values) own.add(a.toLowerCase());
+            }
+        }
+        if(own.size) return own.size===1?[...own][0]:null;
         const candidates=all(p,'a[href^="mailto:" i],[aria-label],[title]').filter(trusted);
-        const addrs=new Set(candidates.flatMap(a=>email([a.getAttribute('href')?.split('?')[0],accessibleName(a),a.title].join(' '))));
-        if(!addrs.size) for(const a of email(p.innerText)) addrs.add(a);
+        const addrs=new Set(candidates.flatMap(a=>email([a.getAttribute('href')?.split('?')[0],accessibleName(a),a.title].join(' '))).map(a=>a.toLowerCase()));
+        if(!addrs.size) for(const a of email(p.innerText)) addrs.add(a.toLowerCase());
         return addrs.size===1 ? [...addrs][0] : null;
     }
     const v=view();if(!v) return null;
@@ -150,8 +170,9 @@ function outlookControls() {
     const contact=senders.find(e=>e.matches('[aria-haspopup="dialog"],[data-app-section="Sender" i] [role="button"],[data-app-section="Sender" i] button') ||
         e.matches('button,[role="button"],[tabindex]') && /perfil|contacto|profile|contact card/i.test(accessibleName(e) || e.title)) ||
         unique(senders.filter(e=>e.matches('button,[role="button"]') && !e.closest('a[href]') && !e.querySelector('button,[role="button"]') && explicit.some(s=>s===e || s.contains(e)) && !replyAction.test(label(e)) && clean(e.innerText).length>2)) || unique(personas);
-    const person=contact?clean(contact.innerText) || clean(contact.getAttribute('title')):"";
-    if(operation==="metadata" || operation==="probe-panel") return {senderControls:personas.length,recipientMarker:!!recipientNode,explicitSenders:explicit.length,language:document.documentElement.lang || "es",sender:addresses.size===1?[...addresses][0]:"",dates,person};
+    const person=contact?clean(contact.innerText) || clean(contact.title) || accessibleName(contact):"";
+    const linkedContact=!!contact && (person || contact.hasAttribute('aria-controls') || contact.hasAttribute('aria-owns')) ? contact : null;
+    if(operation==="metadata" || operation==="probe-panel") return {senderControls:personas.length,recipientMarker:!!recipientNode,explicitSenders:explicit.length,language:document.documentElement.lang || "es",sender:addresses.size===1?[...addresses][0]:"",dates,person,canOpen:!!linkedContact};
     if(operation==="sender-details") {
         const controls=fields.filter(e=>enabled(e) && e.matches('button,[role="button"]') && e.getAttribute('aria-expanded')!=='true' &&
             words(e).some(t=>/^(?:mostrar|ver|expandir|show|view|expand) (?:más |los |el |more |the )?(?:detalles(?: (?:del (?:mensaje|remitente)|de los (?:destinatarios|participantes)))?|(?:message |sender |recipient )?details)$/i.test(t)));
@@ -180,8 +201,8 @@ function outlookControls() {
         }
         return found.size===1?[...found][0]:null;
     }
-    if(operation==="sender-open" && contact && enabled(contact) && !contact.closest('a[href]') && person===arg.person) {
-        for(const p of all(document,nativePopup).filter(trusted)) p.setAttribute(old,token);
+    if(operation==="sender-open" && linkedContact && enabled(contact) && !contact.closest('a[href]') && person===arg.person) {
+        for(const p of all(document,nativePopup).filter(trusted)) if(!linked(contact,p)) p.setAttribute(old,token);
         contact.setAttribute(mark,token); return contact;
     }
     return null;

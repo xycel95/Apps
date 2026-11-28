@@ -12,7 +12,7 @@ internal sealed record WebState(string Kind, int Count, string[] Keys)
 {
     internal WebRow[] Rows { get; init; } = [];
 }
-internal sealed record WebFile(string Name, string Key, bool Mail);
+internal sealed record WebFile(string Name, string Key, bool Mail,string Id,string Size);
 internal sealed record WebMessage(string Title, string[] Headers, string Body, WebFile[] Files, int Images);
 internal sealed record WebResult(string Folder, int Total, int Saved, int Attachments, bool Cancelled, string? Problem, int UnresolvedGroups, string[] Pending);
 
@@ -95,6 +95,8 @@ internal sealed partial class OutlookSelection(EdgeSession session)
             log.Event(current?"Panel abierto ahora":"Estructura del panel",reason+" · cuerpos "+N("bodies")+" · documentos "+N("documents")+
                 " · tarjetas "+N("groups")+" · cabeceras propias "+N("ownHeaders")+" · identidades "+N("withIds")+
                 " · secciones citadas "+N("quoted")+" · plegadas "+N("closed")+" · cantidad anunciada "+N("expected")+
+                " · secciones unidas "+N("joined")+" · vínculo de cita "+p.GetProperty("quoteReason").GetString()+
+                " · identidades de mensaje "+N("nativeIds")+" · cuerpos inactivos "+N("inactive")+" · partes del mismo cuerpo "+N("sections")+
                 " · panel delimitado "+B("scope")+" · desglose "+p.GetProperty("reason").GetString()+
                 " · marca Para "+B("recipient")+" · campos De "+N("nativeSenders")+" · controles de remitente "+N("senderControls")+
                 " · dirección visible "+B("address")+" · fecha visible "+B("date"));
@@ -205,27 +207,57 @@ internal sealed partial class OutlookSelection(EdgeSession session)
     }
 
     private static string Normalize(string text) => Regex.Replace(text.Normalize(NormalizationForm.FormKC).Replace("\uFE0E","").Replace("\uFE0F","").ToLowerInvariant(), @"[^\p{L}\p{M}\p{N}]", "");
-    private async Task<bool> MatchesReading(WebMessage expected,bool dialog,CancellationToken ct)
+    private static string LayoutText(string value) =>
+        Regex.Replace(Regex.Replace(value.Normalize(NormalizationForm.FormC),@"[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]",""),@"\s+"," ").Trim();
+
+    private static string? Difference(WebMessage a,WebMessage b)
     {
+        if(LayoutText(a.Title)!=LayoutText(b.Title)) return "asunto";
+        if(LayoutText(a.Body)!=LayoutText(b.Body)) return "cuerpo";
+        if(a.Images!=b.Images) return "imágenes";
+        if(!a.Headers.Select(LayoutText).SequenceEqual(b.Headers.Select(LayoutText))) return "cabecera";
+        if(a.Files.Length!=b.Files.Length) return "lista de adjuntos";
+        for(int i=0;i<a.Files.Length;i++)
+        {
+            var original=a.Files[i];
+            var current=b.Files[i];
+            if(original==current) continue;
+            // Outlook can supply its attachment ID after the file has been downloaded.
+            // Accept that enrichment only for an unambiguous, unchanged name and size.
+            if(original.Id.Length!=0 || current.Id.Length==0 || original.Name!=current.Name ||
+                original.Mail!=current.Mail || original.Size.Length==0 || original.Size!=current.Size ||
+                a.Files.Count(f=>f.Name==original.Name && f.Size==original.Size)!=1 ||
+                b.Files.Count(f=>f.Name==current.Name && f.Size==current.Size)!=1) return "lista de adjuntos";
+        }
+        return null;
+    }
+
+    private async Task VerifyReading(WebMessage expected,bool dialog,DiagnosticLog log,CancellationToken ct)
+    {
+        string? difference=null;
         for(int pass=0;pass<3;pass++)
         {
             if(pass>0) await Task.Delay(220,ct);
-            if(Same(expected,await Info(dialog,ct))) return true;
+            difference=Difference(expected,await Info(dialog,ct));
+            if(difference==null) return;
         }
-        return false;
+        log.Event("Comprobar contenido","campo distinto · "+difference);
+        throw Fault("cambio-mensaje");
     }
 
-    private static bool Same(WebMessage a, WebMessage b) =>
-        a.Title==b.Title && a.Body==b.Body && a.Images==b.Images && a.Headers.SequenceEqual(b.Headers) && a.Files.SequenceEqual(b.Files);
-
-    private async Task WritePdf(WebMessage message, string path, bool dialog, CancellationToken ct)
+    private async Task WritePdf(WebMessage message, string path, bool dialog, DiagnosticLog log,CancellationToken ct)
     {
         var token = Guid.NewGuid().ToString("N");
         byte[] bytes;
         try
         {
             var printing = await Run("print",new { token,dialog },ct);
-            if (printing.ValueKind != JsonValueKind.Object || !Same(message,printing.Deserialize<WebMessage>(Json)!)) throw Fault("cambio-mensaje");
+            if(printing.ValueKind!=JsonValueKind.Object) throw Fault("cambio-mensaje");
+            if(Difference(message,printing.Deserialize<WebMessage>(Json)!) is string field)
+            {
+                log.Event("Comprobar contenido","al preparar el PDF · campo distinto · "+field);
+                throw Fault("cambio-mensaje");
+            }
             bytes = await edge.Pdf(ct);
         }
         finally
@@ -234,7 +266,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
             await Run("clear",new { token },reset.Token);
         }
         ct.ThrowIfCancellationRequested();
-        if (!await MatchesReading(message,dialog,ct)) throw Fault("cambio-mensaje");
+        await VerifyReading(message,dialog,log,ct);
         await File.WriteAllBytesAsync(path,bytes,ct);
         if (!CryptographicOperations.FixedTimeEquals(SHA256.HashData(bytes), Convert.FromHexString(MailReader.FileHash(path)))) throw new IOException("No se ha podido comprobar el PDF en el destino.");
         using var pdf = PdfDocument.Open(path);
@@ -427,14 +459,24 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                     var mail=await Info(draft,ct);
                     heading=mail.Title;
                     phase="Identificar remitente y fecha";
-                    string stem=await FolderName(mail.Title,ct);
+                    string stem=await FolderName(mail.Title,log,ct);
                     staging=MessageFolders.CreateStage(root);
                     phase="Imprimir y comprobar PDF web";
-                    await WritePdf(mail,Path.Combine(staging,"Correo.pdf"),draft,ct);
+                    await WritePdf(mail,Path.Combine(staging,"Correo.pdf"),draft,log,ct);
                     phase="Descargar adjunto web";
                     for(int a=0;a<mail.Files.Length;a++) await SaveFile(mail.Files[a],a,draft,staging,ct);
-                    if(!await MatchesReading(mail,draft,ct)) throw Fault("cambio-mensaje");
-                    if(direct && (await Run("rows-ready",new {token,queue[index].Key,queue[index].ParentKey,before=(string?)null},ct)).GetString()!="listo") throw Fault("cambio-mensaje");
+                    phase="Verificar contenido después de los adjuntos";
+                    await VerifyReading(mail,draft,log,ct);
+                    if(direct)
+                    {
+                        phase="Confirmar la fila después de los adjuntos";
+                        var final=await Run("rows-ready",new {token,queue[index].Key,queue[index].ParentKey,final=true},ct);
+                        if(final.GetString()!="listo")
+                        {
+                            log.Event(phase,"estado · "+final.GetString());
+                            throw Fault("cambio-mensaje");
+                        }
+                    }
                     if(direct && queue[index].PanelKey!=null)
                     {
                         var finalPlan=await Run("rows-plan",new {token},ct);

@@ -1,5 +1,14 @@
 # Notas de parche
 
+## 0.8.6 · 28/11/2026
+
+- El PDF conserva la cita cuando Outlook anuncia un solo mensaje y la presenta en otra tarjeta con botones propios.
+- Se identifica la pestaña de mensaje activa cuando Outlook conserva en memoria varias vistas de correo.
+- Se comprueba la correspondencia del adjunto con el correo aunque el menú del archivo haya recibido el foco.
+- La lectura del remitente admite el campo **De** de los detalles de Outlook y la dirección principal de su ficha. El diagnóstico distingue una incidencia de descarga de un cambio posterior en el mensaje.
+
+[Descargas de esta versión](https://github.com/xycel95/Apps/releases/tag/correo-diario-v0.8.6)
+
 ## 0.8.5 · 28/11/2026
 
 - Se reconoce un correo cuya fila cambia de aspecto al abrirse y cuyo asunto e identificador de Outlook siguen coincidiendo.

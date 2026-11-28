@@ -3,10 +3,10 @@
 function folderRows() {
     const token=arg.token;
     if (!/^[a-f0-9]{32}$/.test(token)) return fail("lista-cambiada");
-    const mark='data-correo-lista', scrollMark='data-correo-scroll', prior='data-correo-antes';
+    const mark='data-correo-lista', scrollMark='data-correo-scroll', prior='data-correo-antes', bound='data-correo-lectura';
     const tag=attribute=>'['+attribute+'="'+token+'"]';
     if (operation==="rows-clear") {
-        for (const attribute of [mark,scrollMark,prior,'data-correo-conversaciones']) for (const el of all(document,tag(attribute))) el.removeAttribute(attribute);
+        for (const attribute of [mark,scrollMark,prior,bound,'data-correo-conversaciones']) for (const el of all(document,tag(attribute))) el.removeAttribute(attribute);
         return true;
     }
     const rowSelector='[role="option"],[role="listitem"],[role="row"],[role="treeitem"]';
@@ -72,7 +72,7 @@ function folderRows() {
         for(let i=0;i<text.length;i++) hash=Math.imul(hash^text.charCodeAt(i),16777619);
         return text.length+'/'+hash;
     };
-    const panelStamp=v=>stamp(v.body.innerText)+"|"+stamp([v.title,...v.headers].join("\n"));
+    const panelStamp=v=>stamp(v.parts.map(p=>p.innerText).join("\n"))+"|"+stamp([v.title,...v.headers].join("\n"))+"|"+(messageItemId(v.body.parentElement?.closest('[data-message-id],[data-item-id],[data-itemid]')) || "");
     const parts=r=>{
         const values=[...lines(r), ...all(r,'[title],span[aria-label]').filter(display).map(el=>clean(el.getAttribute('title') || el.getAttribute('aria-label')))];
         return [...new Set([...values,...all(r,'span,div').filter(e=>!e.childElementCount && display(e)).map(e=>clean(e.textContent))].filter(Boolean))];
@@ -159,7 +159,7 @@ function folderRows() {
     const row=matches[0];
     function screenStamp() {
         const groups=readingLayout().groups;
-        if(groups.length>1) return "hilo|"+stamp(groups.map(g=>g.key+"#"+g.parts.map(b=>b.innerText).join("\n")).join("\n"));
+        if(groups.length>1) return "hilo|"+stamp(groups.map(g=>g.key+"#"+(cardHeader(g.area,g.parts[0])?.date || "")+"#"+g.parts.map(b=>b.innerText).join("\n")).join("\n"));
         const pane=view();return pane?panelStamp(pane):null;
     }
     if(operation==="rows-probe") {
@@ -226,8 +226,8 @@ function folderRows() {
         if(!layout.groups.length) return "cuerpo-sin-identificar";
         const thread=!chosen && layout.groups.length>1 && !paneMember;
         if(chosen?.ambiguous || !chosen && !thread) return "regiones-ambiguas";
-        if(arg.before && screenStamp()===arg.before) return "anterior";
-        if(chosen?.parts.length && arg.before && chosen.parts[0].getAttribute(prior)===token && stamp(chosen.parts[0].innerText)===arg.before.split("|")[0]) return "anterior";
+        // An unresolved group has no rendered identity to corroborate a reused pane.
+        if(thread && arg.before && screenStamp()===arg.before) return "anterior";
         if(paneMember && chosen?.trigger && !chosen.parts.length) return "tarjeta-cerrada";
         const first=thread ? layout.groups.find(g=>g.parts.length && !g.ambiguous) : chosen;
         const pane=first?cardView(first):null;
@@ -245,7 +245,12 @@ function folderRows() {
         const current=checked(row) || row.contains(document.activeElement) || ['true','page'].includes(row.getAttribute('aria-current')) ||
             (!!row.id && list.getAttribute('aria-activedescendant')===row.id) ||
             (row.getAttribute('tabindex')==='0' && all(list,rowSelector).filter(r=>display(r) && r.getAttribute('tabindex')==='0').length===1);
-        if(!current && !agrees) return "fila-sin-marca-activa";
+        const another=arg.final && rows.some(r=>r!==row && r!==parent && !r.contains(row) &&
+            (checked(r) || ['true','page'].includes(r.getAttribute('aria-current')) || r.contains(document.activeElement) ||
+             r.id && list.getAttribute('aria-activedescendant')===r.id));
+        if(another) return "fila-activa-distinta";
+        const retained=arg.final && row.getAttribute(bound)===token && pane.parts.every(p=>p.getAttribute(bound)===token);
+        if(!current && !agrees && !retained) return "fila-sin-marca-activa";
         const subject=subjectKey(pane.title);
         const wording=lower(row.getAttribute('aria-label'));
         const candidates=activeRow?.titles || parts(row);
@@ -255,12 +260,19 @@ function folderRows() {
                 !live.some(t=>lower(t)===lower(pane.title))) return "asunto-distinto";
         }
         if(!agrees && (!subject || !(candidates.some(t=>subjectKey(t)===subject) || (' '+wording+' ').includes(' '+subject+' ')))) return "asunto-distinto";
+        if(!paneMember && !activeRow?.child && activeRow?.conversation && layout.groups.length===1 &&
+            [...memberCounts(layout.groups,layout.scope).total].some(n=>n>1)) return "hilo-incompleto";
         if(thread) {
             if(!activeRow?.conversation) return "regiones-ambiguas";
             return visibleMemberPlan()?"desglosar-panel":"hilo-incompleto";
         }
-        if(arg.before && (panelStamp(pane)===arg.before ||
-            (pane.body.getAttribute(prior)===token && stamp(pane.body.innerText)===arg.before.split("|")[0]))) return "anterior";
+        const nativeMatch=id && id===paneId && (pane.body.getAttribute(prior)!==token || arg.before?.split("|")[2]===id);
+        if(arg.before && !nativeMatch && (panelStamp(pane)===arg.before ||
+            (pane.body.getAttribute(prior)===token && stamp(pane.parts.map(p=>p.innerText).join("\n"))===arg.before.split("|")[0]))) return "anterior";
+        if(arg.bind) {
+            for(const e of all(document,tag(bound))) e.removeAttribute(bound);
+            for(const e of [row,...pane.parts]) e.setAttribute(bound,token);
+        }
         return "listo";
     }
     return fail("operacion");

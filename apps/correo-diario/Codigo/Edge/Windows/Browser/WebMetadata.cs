@@ -18,7 +18,7 @@ internal sealed partial class OutlookSelection
         return local.Success && DateTime.TryParse(local.Value.Replace("a las ","").Replace(" at "," "),culture,DateTimeStyles.AllowWhiteSpaces,out var date)?date:null;
     }
 
-    private async Task<string> FolderName(string title,CancellationToken ct)
+    private async Task<string> FolderName(string title,DiagnosticLog log,CancellationToken ct)
     {
         var token=Guid.NewGuid().ToString("N");
         var meta=await Run("metadata",new {token},ct);
@@ -29,23 +29,35 @@ internal sealed partial class OutlookSelection
             .Select(t=>new DateTime(t.Year,t.Month,t.Day,t.Hour,t.Minute,0)).Distinct().ToArray();
 
         string sender=meta.GetProperty("sender").GetString() ?? "";
+        bool header=false,profile=false,disclosure=false;
+        var trigger=sender.Length==0?await Run("details-start",new {token},ct):default;
+        if(trigger.ValueKind==JsonValueKind.Object)
+        {
+            // Finish each menu in its own operation, even if its header lacks an RFC Date.
+            var result=await MessageDetails(ct,token,trigger);
+            header=true;
+            if(result.ValueKind==JsonValueKind.Object && MimeKit.MailboxAddress.TryParse(result.GetProperty("sender").GetString(),out var mailbox))
+            {
+                sender=mailbox.Address;
+                if(times.Length!=1 && MimeKit.Utils.DateUtils.TryParse(result.GetProperty("date").GetString(),out var sentTime))
+                    return MessageFolders.Name(TimeZoneInfo.ConvertTime(sentTime,MailReader.Madrid).DateTime,sender,title);
+            }
+        }
         if(sender.Length==0)
         {
             string person=meta.GetProperty("person").GetString() ?? "";
-            if(person.Length>0)
+            var args=new {token,person};
+            var control=meta.GetProperty("canOpen").GetBoolean()?await Run("sender-open",args,ct):default;
+            if(control.ValueKind==JsonValueKind.Object)
             {
-                var args=new {token,person};
-                var control=await Run("sender-open",args,ct);
-                if(control.ValueKind==JsonValueKind.Object)
+                profile=true;
+                try
                 {
-                    try
-                    {
-                        await edge.Click(ElementId(control),ct);
-                        sender=await Wait(async ()=>(await Run("sender-value",args,ct)).GetString(),"direccion-del-remitente",3,ct);
-                    }
-                    catch(WebExportException e) when(e.Code=="direccion-del-remitente") { }
-                    finally { await CloseDisclosure("sender-close",args); }
+                    await edge.Click(ElementId(control),ct);
+                    sender=await Wait(async ()=>(await Run("sender-value",args,ct)).GetString(),"direccion-del-remitente",4,ct);
                 }
+                catch(WebExportException e) when(e.Code=="direccion-del-remitente") { }
+                finally { await CloseDisclosure("sender-close",args); }
             }
         }
         if(sender.Length==0)
@@ -54,6 +66,7 @@ internal sealed partial class OutlookSelection
             var more=await Run("sender-details",args,ct);
             if(more.ValueKind==JsonValueKind.Object)
             {
+                disclosure=true;
                 try
                 {
                     await edge.Click(ElementId(more),ct);
@@ -65,7 +78,7 @@ internal sealed partial class OutlookSelection
         }
         if(sender.Length>0 && times.Length==1) return MessageFolders.Name(times[0],sender,title);
         // Read only From and Date in Outlook's message-details dialog; never inspect the signature.
-        var details=await MessageDetails(ct);
+        var details=header?default:await MessageDetails(ct,Guid.NewGuid().ToString("N"));
         if(details.ValueKind==JsonValueKind.Object)
         {
             if(!MimeKit.MailboxAddress.TryParse(details.GetProperty("sender").GetString(),out var address) ||
@@ -75,6 +88,7 @@ internal sealed partial class OutlookSelection
                 throw Fault("fecha-del-correo");
             return MessageFolders.Name(times.Length==1?times[0]:TimeZoneInfo.ConvertTime(sent,MailReader.Madrid).DateTime,address.Address,title);
         }
+        log.Event("Identificar remitente y fecha",$"intentos · detalles {(header?"sí":"no")} · ficha {(profile?"sí":"no")} · cabecera desplegada {(disclosure?"sí":"no")} · fechas distintas {times.Length}");
         throw Fault(times.Length==1?"direccion-del-remitente":"fecha-del-correo");
     }
 
@@ -88,11 +102,10 @@ internal sealed partial class OutlookSelection
         await Run("control-clear",args,cleanup.Token);
     }
 
-    private async Task<JsonElement> MessageDetails(CancellationToken ct)
+    private async Task<JsonElement> MessageDetails(CancellationToken ct,string token,JsonElement trigger=default)
     {
-        var token=Guid.NewGuid().ToString("N");
         var args=new {token};
-        var trigger=await Run("details-start",args,ct);
+        if(trigger.ValueKind!=JsonValueKind.Object) trigger=await Run("details-start",args,ct);
         if(trigger.ValueKind!=JsonValueKind.Object) return default;
         try
         {

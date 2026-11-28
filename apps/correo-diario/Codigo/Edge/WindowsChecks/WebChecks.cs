@@ -175,10 +175,11 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
 </script></body></html>
 """;
 
-    private static readonly string PanelFixture=ReadPanelFixture();
-    private static string ReadPanelFixture()
+    private static readonly string PanelFixture=ReadFixture("PanelSamples.html");
+    private static readonly string SurfaceFixture=ReadFixture("ReadingSurfaces.html");
+    private static string ReadFixture(string name)
     {
-        using var stream=typeof(Program).Assembly.GetManifestResourceStream("CorreoDiario.PanelSamples.html")!;
+        using var stream=typeof(Program).Assembly.GetManifestResourceStream("CorreoDiario."+name)!;
         using var reader=new StreamReader(stream);
         return reader.ReadToEnd();
     }
@@ -219,7 +220,9 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
                     var first=await reader.ReadLineAsync(stop.Token);
                     if(first==null) return;
                     while(await reader.ReadLineAsync(stop.Token) is {Length:>0}) {}
-                    var bytes=first.StartsWith("GET /muestra")?Encoding.UTF8.GetBytes(first.StartsWith("GET /muestra?case=estructura-")?PanelFixture:WebFixture):Array.Empty<byte>();
+                    string sample=first.StartsWith("GET /muestra?case=lectura-")?SurfaceFixture:
+                        first.StartsWith("GET /muestra?case=estructura-")?PanelFixture:WebFixture;
+                    var bytes=first.StartsWith("GET /muestra")?Encoding.UTF8.GetBytes(sample):Array.Empty<byte>();
                     var header=Encoding.ASCII.GetBytes("HTTP/1.1 "+(bytes.Length>0?"200 OK":"404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\nConnection: close\r\n\r\n");
                     await data.WriteAsync(header,stop.Token);
                     await data.WriteAsync(bytes,stop.Token);
@@ -461,6 +464,40 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(Directory.GetDirectories(varied).Length==6,"la conversación individual ya abierta se desglosa sin volver a marcarla");
             Scenario("estructura-solo-para","Verificados 0 de 1");
             Check(Directory.GetDirectories(varied).Length==6,"el campo Para de una cabecera desplegada nunca sustituye al remitente");
+            var surfaces=Directory.CreateDirectory(Path.Combine(sandbox,"superficies")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=surfaces);
+            Navigate("lectura-cita");Go("Copiar diagnóstico");
+            Check(Clipboard.GetText().Contains("cantidad anunciada 1") && Clipboard.GetText().Contains("secciones unidas 1") &&
+                !Clipboard.GetText().Contains("example.test"),"una sola cabecera y un mensaje anunciado vinculan la cita al correo");
+            Scenario("lectura-seis","Verificados 6 de 6");
+            string SurfaceDir(int n)=>Path.Combine(surfaces,$"2026-11-28_12.0{n}_persona{n}@example.test_Expediente ficticio {n}");
+            for(int n=1;n<=6;n++)
+            {
+                var dir=SurfaceDir(n);
+                var content=TextOf(dir);
+                bool file=n is 1 or 4 or 5 or 6;
+                Check(content.Contains("Texto del mensaje "+n) && !content.Contains("Texto anterior sin publicar") &&
+                    (n>3 || content.Contains("Referencia citada "+n)) && Directory.GetFiles(dir).Length==(file?2:1) &&
+                    (!file || File.ReadAllText(Path.Combine(dir,$"documento-{n}.txt"))=="Adjunto propio "+n),
+                    $"el mensaje de la prueba de seis conserva su PDF y todos sus adjuntos {n}");
+            }
+            Check(Directory.GetDirectories(surfaces).Length==6 && !Directory.GetFiles(surfaces).Any(),
+                "seis carpetas de correo y cuatro adjuntos al volver de la descarga en segundo plano");
+            Scenario("lectura-perfil","Verificados 1 de 1");
+            Check(File.Exists(Path.Combine(SurfaceDir(4)+" (2)","Correo.pdf")),
+                "se lee el correo principal de la ficha vinculada aunque también muestre otra dirección");
+            Scenario("lectura-pestanas","Verificados 2 de 2");
+            foreach(int n in new[]{1,2}) {
+                var content=TextOf(SurfaceDir(n)+" (2)");
+                Check(content.Contains("Continuación del expediente "+n) && !content.Contains("Continuación del expediente "+(3-n)),
+                    "un panel montado y desplazado queda fuera del PDF y las partes del correo se conservan");
+            }
+            var completeFolders=Directory.GetDirectories(surfaces);
+            Scenario("lectura-conflictos","Verificados 0 de 4");
+            Go("Copiar diagnóstico");
+            Check(Clipboard.GetText().Contains("fila-activa-distinta") && Clipboard.GetText().Contains("direccion-del-remitente") &&
+                Directory.GetDirectories(surfaces).Length==completeFolders.Length && !Directory.GetFiles(surfaces).Any(),
+                "dos identidades, una conversación parcial, otra fila activa y un remitente ambiguo impiden publicar");
             Go("Cerrar ventana web");
             Check(Wait(()=>Ui(()=>Desc(form).OfType<Button>().Any(b=>b.Text=="Abrir Outlook web" && b.Enabled)
                 && !ButtonFor("Exportar selección web").Enabled && !ButtonFor("Cerrar ventana web").Enabled),20),"la sesión dedicada se cierra desde la aplicación");

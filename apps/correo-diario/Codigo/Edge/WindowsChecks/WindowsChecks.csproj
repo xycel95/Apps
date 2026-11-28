@@ -11,6 +11,7 @@
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
     <ProjectReference Include="../Windows/Windows.csproj" />
+    <EmbeddedResource Include="ReadingSurfaces.html" LogicalName="CorreoDiario.ReadingSurfaces.html" />
     <EmbeddedResource Include="PanelSamples.html" LogicalName="CorreoDiario.PanelSamples.html" />
   </ItemGroup>
 </Project>

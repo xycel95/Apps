@@ -187,7 +187,7 @@ internal sealed partial class OutlookSelection
         while(timer.Elapsed<TimeSpan.FromSeconds(10))
         {
             ct.ThrowIfCancellationRequested();
-            reason=(await Run("rows-ready",new {token,row.Key,row.ParentKey,before},ct)).GetString()!;
+            reason=(await Run("rows-ready",new {token,row.Key,row.ParentKey,before,bind=true},ct)).GetString()!;
             if(reason=="listo") return null;
             if(reason!=last) { stable.Restart(); last=reason; previous=null; }
             if(reason=="desglosar-panel")

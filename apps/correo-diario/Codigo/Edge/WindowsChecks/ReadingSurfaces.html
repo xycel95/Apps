@@ -1,0 +1,133 @@
+<!doctype html><html lang="es"><meta charset="utf-8"><title>Bandeja de prueba</title>
+<div role="listbox" aria-label="Lista de mensajes" id="folder"></div><div id="selection"></div>
+<main id="ReadingPaneContainerId"></main><script>
+const folder=document.getElementById('folder'),pane=document.querySelector('main'),statusLine=document.getElementById('selection');
+const scenario=new URLSearchParams(location.search).get('case'),negative=scenario==='lectura-conflictos',count=scenario==='lectura-pestanas'?2:negative?4:6;
+function add(parent,tag,attributes={},text='') {
+    const node=document.createElement(tag);
+    for(const [name,value] of Object.entries(attributes)) node.setAttribute(name,value);
+    node.textContent=text;parent.append(node);return node;
+}
+function subject(n) {return 'Expediente ficticio '+n;}
+function from(n) {return 'persona'+n+'@example.test';}
+function file(parent,n) {
+    const tile=add(parent,'div'),name='documento-'+n+'.txt';
+    add(tile,'span',{title:name},name);add(tile,'small',{},'1 KB');
+    const arrow=add(tile,'button',{'aria-haspopup':'menu','aria-label':'Opciones del archivo'},'⌄');
+    arrow.onclick=()=>{
+        const menu=add(document.body,'div',{role:'menu'});
+        add(menu,'button',{role:'menuitem'},'Descargar').onclick=()=>{
+            menu.remove();
+            const a=add(document.body,'a',{download:name,href:URL.createObjectURL(new Blob(['Adjunto propio '+n]))});
+            a.click();a.remove();
+            if(n===5) tile.setAttribute('data-attachment-id','descarga-estable-5');
+            if(n===5 || negative) {
+                folder.children[n-1].setAttribute('aria-selected','false');
+                if(negative) folder.children[0].setAttribute('aria-selected','true');
+            }
+        };
+    };
+}
+function detailMenu(header,n) {
+    const more=add(header,'button',{'aria-label':'Más acciones (Alt+M)','aria-haspopup':'menu'},'…');
+    more.onclick=()=>{
+        const menu=add(document.body,'div',{role:'menu'});
+        add(menu,'button',{role:'menuitem'},'Ver').onclick=()=>{
+            menu.remove();const sub=add(document.body,'div',{role:'menu'});
+            add(sub,'button',{role:'menuitem'},'Ver los detalles del mensaje').onclick=()=>{
+                sub.remove();const panel=add(document.body,'aside',{role:'region','aria-label':'Detalles del mensaje'});
+                add(panel,'h2',{},'Detalles del mensaje');
+                const raw='From: Persona de muestra <'+from(n)+'>\r\n'+(negative?'From: Otra <ajena@example.test>\r\n':'')+
+                    'To: Destino <destino@example.test>\r\nSubject: '+subject(n);
+                add(panel,'pre',{},raw);add(panel,'button',{},'Cerrar').onclick=()=>panel.remove();
+            };
+        };
+    };
+}
+function mainCard(parent,n,withHeader=true,showFile=false) {
+    const card=add(parent,'article',{id:'tarjeta-'+n});
+    if(withHeader) {
+        const header=add(card,'header');
+        const address=n===6 || negative && n===4 || scenario==='lectura-perfil'?'':from(n);
+        add(header,'span',{'data-app-section':'Sender',title:address},'Persona de muestra '+n);
+        if(scenario==='lectura-perfil') {
+            const chip=add(header,'button',{'aria-haspopup':'dialog','aria-controls':'ficha','aria-label':'Abrir perfil de persona'});
+            chip.onclick=()=>{
+                const popup=add(document.body,'div',{role:'dialog',id:'ficha','aria-label':'Ficha del contacto'});
+                const dl=add(popup,'dl');add(dl,'dt',{},'Correo electrónico');add(dl,'dd',{},from(n));
+                add(popup,'a',{href:'mailto:equipo@example.test'},'Ver equipo');add(popup,'button',{},'Cerrar').onclick=()=>popup.remove();
+            };
+        }
+        add(header,'span',{},'Para:');add(header,'span',{title:'destino@example.test'},'Destinatario de muestra');
+        add(header,'time',{},'Sáb 28/11/2026 12:0'+n);
+        for(const text of ['Responder','Responder a todos','Reenviar']) add(header,'button',{},text);
+        if(n===6 || negative && n===4) detailMenu(header,n);
+    }
+    if(showFile) file(card,n);
+    add(card,'div',{role:'document','aria-label':'Cuerpo del mensaje'},'Texto del mensaje '+n+'.');
+    return card;
+}
+function quoted(list,n) {
+    const attrs={id:'seccion-cita-'+n};
+    if(negative) attrs['data-message-id']='mensaje-ajeno-'+n;
+    const second=add(list,'article',attrs);
+    const body=add(second,'div',{role:'document','aria-label':'Cuerpo del mensaje'});
+    body.innerHTML='<b>De:</b> Persona citada &lt;cita@example.test&gt;<br>Enviado el: 20/11/2026 10:15<br>Para: Otro destino<br>Asunto: Referencia<br>Referencia citada '+n+'.';
+    add(second,'button',n===2?{'aria-expanded':'false'}:{},n===2?'Mostrar texto citado':'Responder');
+}
+function mount(n) {
+    pane.replaceChildren();statusLine.hidden=true;
+    for(const [i,r] of [...folder.children].entries()) r.setAttribute('aria-selected',String(i===n-1));
+    const inactive=!negative && n===4;
+    if(inactive) {
+        const tabs=add(pane,'div',{role:'tablist'});
+        add(tabs,'button',{role:'tab','aria-controls':'obsoleto','aria-selected':'false'},'Correo anterior');
+        add(tabs,'button',{role:'tab','aria-controls':'activo','aria-selected':'true'},'Correo abierto');
+        const stale=add(pane,'div',{id:'obsoleto',role:'tabpanel',style:'position:absolute;left:-20000px'});
+        add(stale,'h2',{},'Otro mensaje');const old=mainCard(stale,9,false);
+        add(old,'div',{role:'document','aria-label':'Cuerpo del mensaje'},'Texto anterior sin publicar');
+        add(old,'div',{role:'document','aria-label':'Cuerpo del mensaje'},'Segunda sección anterior');
+    }
+    const surface=inactive?add(pane,'div',{id:'activo',role:'tabpanel'}):pane;
+    add(surface,'h2',{},subject(n));
+    const withQuote=n<=3 && (!negative || n===1);
+    const attrs=withQuote || negative && n===2 ? {role:'list','aria-label':negative && n===2?'Conversación (2 mensajes)':'Conversación (1 mensaje)'}:{};
+    const list=add(surface,'div',attrs);
+    const card=mainCard(list,n,true,negative?n===3:[1,4,5,6].includes(n));
+    if(withQuote) {
+        if(negative) card.setAttribute('data-message-id','mensaje-elegido');
+        quoted(list,n);
+    }
+}
+for(let n=1;n<=count;n++) {
+    const row=add(folder,'div',{role:'option','data-convid':'fila-'+n,'aria-selected':'true'});
+    add(row,'span',{},'Persona de muestra '+n);add(row,'span',{'data-app-section':'MailSubject'},subject(n));
+    row.onclick=()=>mount(n);
+}
+statusLine.textContent=count+' conversaciones seleccionadas';
+if(scenario==='lectura-pestanas') {
+    const strip=add(pane,'div',{role:'tablist'}), tabs=[], panels=[];
+    for(let n=1;n<=2;n++) {
+        const id='vista-'+n;
+        tabs.push(add(strip,'button',{role:'tab','aria-controls':id,'aria-selected':String(n===2)},'Mensaje '+n));
+        const panel=add(pane,'div',{role:'tabpanel',id});panels.push(panel);
+        if(n!==2) panel.style.cssText='position:absolute;left:-20000px';
+        add(panel,'h2',{},subject(n));const card=mainCard(panel,n);
+        card.setAttribute('data-message-id','correo-estable-'+n);
+        const body=card.querySelector('[role="document"]'),wrapper=add(card,'section');
+        wrapper.append(body);
+        add(wrapper,'div',{role:'document','aria-label':'Cuerpo del mensaje'},'Continuación del expediente '+n+'.');
+    }
+    for(let n=1;n<=2;n++) folder.children[n-1].onclick=()=>{
+        statusLine.hidden=true;
+        for(let i=0;i<2;i++) {
+            const active=n===i+1;
+            tabs[i].setAttribute('aria-selected',String(active));
+            folder.children[i].setAttribute('aria-selected',String(active));
+            panels[i].style.cssText=active?'':'position:absolute;left:-20000px';
+        }
+    };
+}
+if(scenario==='lectura-perfil') mount(4);
+if(scenario==='lectura-cita') mount(1);
+</script></html>

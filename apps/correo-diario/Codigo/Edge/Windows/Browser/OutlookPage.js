@@ -5,7 +5,8 @@ if (location.origin !== origin) return fail("origen");
 const all = (root, selector) => Array.from(root.querySelectorAll(selector));
 const clean = value => (value || "").replace(/[\u200e\u200f\u202a-\u202e]/g,"").replace(/\s+/g," ").trim();
 const lower = value => clean(value).toLocaleLowerCase();
-const display = e => !!e && !e.closest('[hidden],[inert],[aria-hidden="true"]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+const painted = e => !!e && !e.closest('[hidden],[inert],[aria-hidden="true"]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+let display=painted;
 const label = e => clean(e.getAttribute("aria-label") || e.getAttribute("title") || e.innerText);
 const lines = e => (e.innerText || "").split(/\r?\n/).map(clean).filter(Boolean);
 const editorSelector = '[contenteditable="true"],[role="textbox"]';
@@ -31,7 +32,30 @@ const semantic=possibleBodies.filter(e=>isBody(e) || e.matches('[role="document"
 const nativeContainer='[data-item-id],[data-itemid],[data-message-id],[role="listitem"],article,'+mailRegion;
 const admitted=possibleBodies.filter(e=>semantic.includes(e) || !semantic.some(b=>
     b.contains(e) || e.contains(b) || e.closest(nativeContainer) && e.closest(nativeContainer)===b.closest(nativeContainer)));
-const bodies=admitted.filter(e=>!admitted.some(parent=>parent!==e && parent.contains(e)));
+const mountedBodies=admitted.filter(e=>!admitted.some(parent=>parent!==e && parent.contains(e)));
+// Outlook can keep several message tabs mounted. A background mail tab is
+// different from part of the currently open message that is merely scrolled offscreen.
+const inactiveSurfaces=new Set();
+for(const strip of all(document,'[role="tablist"]')) {
+    const tabs=all(strip,'[role="tab"][aria-controls]').filter(t=>t.closest('[role="tablist"]')===strip);
+    const targets=t=>(t.getAttribute('aria-controls')||'').split(/\s+/).map(id=>document.getElementById(id))
+        .filter(p=>p?.matches('[role="tabpanel"]') && mountedBodies.some(b=>p.contains(b)));
+    const current=tabs.filter(t=>painted(t) && t.getAttribute('aria-selected')==='true');
+    if(current.length!==1) continue;
+    const active=targets(current[0]);
+    if(!active.length) continue;
+    for(const t of tabs.filter(t=>t.getAttribute('aria-selected')==='false'))
+        for(const p of targets(t)) if(active.every(a=>!p.contains(a) && !a.contains(p))) inactiveSurfaces.add(p);
+}
+for(const body of mountedBodies) {
+    for(let shell=body.parentElement;shell && shell!==document.body;shell=shell.parentElement) {
+        const box=shell.getBoundingClientRect(),style=getComputedStyle(shell);
+        if((box.height===0 && /^(hidden|clip)$/.test(style.overflowY)) ||
+           (box.width===0 && /^(hidden|clip)$/.test(style.overflowX))) { inactiveSurfaces.add(shell);break; }
+    }
+}
+if(inactiveSurfaces.size) display=e=>painted(e) && ![...inactiveSurfaces].some(p=>p.contains(e));
+const bodies=mountedBodies.filter(display);
 let layoutCache;
 const withinContent = e => !!e && (!!e.closest(editorSelector+',[role="document"],[id^="UniqueMessageBody" i]') || possibleBodies.some(b=>b.contains(e)));
 const buttons = root => all(root,'button,[role="button"]').filter(e=>!withinContent(e) && display(e) && !e.disabled && e.getAttribute("aria-disabled")!=="true");
@@ -50,11 +74,12 @@ const attachmentName = c => {
     const complete=names.find(n=>/^[^\n<>]+\.[\p{L}\d]{1,12}$/u.test(n) && !fileMenu.test(n) && !/^(?:vista previa|preview|abrir |open |descargar |download )/i.test(n));
     return complete || lines(c).find(v=>!fileMenu.test(v) && !/^(?:elemento de outlook|outlook item)$/i.test(v)) || "";
 };
-function fileIdentity(tile) {
+function fileFields(tile) {
     const id=tile.getAttribute('data-attachment-id') || tile.getAttribute('data-attachmentid') || '';
     const size=lines(tile).find(sizeLine) || '';
-    return JSON.stringify([id,attachmentName(tile),size]);
+    return [id,attachmentName(tile),size];
 }
+const fileIdentity=tile=>JSON.stringify(fileFields(tile));
 const editor = all(document,editorSelector).some(e=>display(e) && isBody(e));
 function selectionCount() {
     const re=/^(?:([\d.,\u00a0 ]+)\s+(?:(?:conversaciones?|mensajes?|elementos?)\s+seleccionad[oa]s?|(?:conversations?|items?|messages?)\s+selected)|(?:seleccionad[oa]s?|selected)\s*[:·]?\s*([\d.,\u00a0 ]+))\s*$/i;
@@ -151,7 +176,9 @@ function cardView(g) {
             const title=titleOf(titles[0]);
             const area=multiple ? g.area : p;
             if(!area) return null;
-            const headerNodes=all(area,heading3).filter(e=>!withinContent(e) && display(e) && !e.contains(body));
+            const headerNodes=all(area,heading3).filter(e=>!withinContent(e) && display(e) && !e.contains(body) &&
+                !!(e.compareDocumentPosition(body)&Node.DOCUMENT_POSITION_FOLLOWING) &&
+                !e.closest('[role="status"],[role="alert"],[role="menu"],[role="listbox"]'));
             const headers=headerNodes.map(e=>clean(e.innerText || label(e))).filter(Boolean);
             if(!headers.length && card && p.contains(card)) headers.push(...visibleHeader(card,body));
             if((preview || headers.length) && (title || headers.length)) return {area,body,parts:g.parts,card:g.area,title:title || "(Sin asunto)",headers};
@@ -203,7 +230,10 @@ function contents(v) {
     const denied=buttons(v.area).some(e=>/^(?:no reenviar|do not forward)$/i.test(label(e))) ||
         all(v.area,'[role="alert"],[role="status"]').some(e=>!withinContent(e) && display(e) && /(?:no (?:se )?pued[eas]* (?:imprimir|descargar)|printing is (?:disabled|not allowed)|cannot print|rights.protected)/i.test(clean(e.innerText)));
     if(denied) return fail("protegido");
-    const files=cards.map(c=>({name:attachmentName(c),key:fileIdentity(c),mail:mailCard(c)}));
+    const files=cards.map(c=>{
+        const fields=fileFields(c),[id,name,size]=fields;
+        return {id,name,size,key:JSON.stringify(fields),mail:mailCard(c)};
+    });
     if(files.some(f=>!f.name)) return fail("nombre-adjunto");
     return {title:v.title,headers:v.headers,body:v.parts.map(p=>p.innerText || "").join("\n"),files,
         images:new Set(images.map(i=>i.currentSrc || i.src).filter(s=>!/^data:image\/svg\+xml/i.test(s) && !/\.svg(?:$|[?#])/i.test(s))).size};
@@ -226,7 +256,9 @@ if(operation==="state") {
     if(editor) return {kind:"compose",count:lists(document).reduce((n,l)=>n+options(l).length,0),keys:[]};
     const count=selectionCount();
     if(count>1) return {kind:"selection",count,keys:[]};
-    return {kind:view()?"single":readingLayout().groups.length>1?"open-row":"empty",count,keys:[]};
+    const layout=readingLayout();
+    const more=layout.groups.length>0 && [...memberCounts(layout.groups,layout.scope).total].some(n=>n>1);
+    return {kind:view() && !more?"single":layout.groups.length>1 || more?"open-row":"empty",count,keys:[]};
 }
 if(operation==="forward") {
     if(editor || preview || selectionCount()!==arg.count) return fail("cambio-seleccion");

@@ -1,5 +1,11 @@
 # Continuar CorreoDiario
 
+## 0.8.6
+
+El lector comprueba qué panel de correo identifica Outlook como activo. Para unir una cita con acciones propias verifica la cabecera original, el recuento de la conversación o el contenedor de mensaje común, y descarta indicios de otro remitente, mensaje o adjunto. Las partes de un cuerpo pueden compartir un contenedor propio verificable. Las identidades que se contradicen y las conversaciones que anuncian miembros sin mostrar continúan pendientes.
+
+Al descargar un archivo, el lector puede seguir verificando la misma fila y los mismos cuerpos ya identificados aunque el menú haya recibido el foco. Si cambia la fila activa o el contenido, descarta la carpeta en preparación. El remitente se obtiene también desde los detalles oficiales de Outlook cuando la fecha con hora ya está en la tarjeta, o desde el campo de correo principal de su ficha de contacto. El diagnóstico señala la fase y el campo que difiere.
+
 ## 0.8.5
 
 La identificación de filas admite cambios en el estado de lectura cuando coinciden el identificador estable de Outlook y el asunto de las dos lecturas con el del panel. El lector distingue secciones citadas contiguas y tarjetas con cabeceras, y comprueba el número y la identidad de los miembros antes y después de guardar cada correo. Las identidades ambiguas, las conversaciones incompletas y los cambios de contenido siguen pendientes.

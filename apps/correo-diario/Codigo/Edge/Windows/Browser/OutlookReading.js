@@ -27,6 +27,41 @@ function cardHeader(area,body) {
     const sender=clean(person.innerText || accessibleName(person) || person.title);
     return sender?{sender,date}:null;
 }
+function memberCounts(groups,scope) {
+    const total=new Set();
+    const include=n=>{if(Number(n)>0) total.add(Number(n));};
+    const countIn=name=>{for(const m of (name||'').matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)) include(m[1]);};
+    include(activeRow?.memberCount);if(scope) countIn(accessibleName(scope));
+    for(const g of groups) include(g.area?.getAttribute('aria-setsize'));
+    const list=groups[0]?.area?.parentElement?.closest('[role="list"],ol,ul,[data-app-section="ConversationItems" i]');
+    // Some mail panes wrap each card in a layout div and put the total on the heading.
+    if(scope) for(const h of all(scope,subjectSelector+', [role="status"],[data-app-section="ConversationHeader" i]'))
+        if(display(h) && !withinContent(h) && !groups.some(g=>g.area?.contains(h))) {
+            countIn(h.getAttribute('aria-description'));countIn(accessibleName(h));
+        }
+    const explicit=!!list && groups.every(g=>list.contains(g.area));
+    if(explicit) {countIn(accessibleName(list));include(list.getAttribute('aria-setsize'));}
+    return {total,list,explicit};
+}
+function ownedBodySections(group,declaredSingle) {
+    const {area,parts}=group;
+    if(!area || !cardHeader(area,parts[0]) ||
+        !(messageItemId(area) || declaredSingle || area.matches('[data-app-section="MessageCard" i],[data-app-section="ConversationItem" i]'))) return false;
+    let shared=parts[0].parentElement;
+    while(shared && !parts.every(p=>shared.contains(p))) shared=shared.parentElement;
+    if(!shared || shared===area || !area.contains(shared)) return false;
+    if(all(shared,'[data-item-id],[data-itemid],[data-message-id],article,[role="article"],[role="listitem"],[aria-expanded],button,[role="button"],time,address').some(e=>
+        display(e) && !withinContent(e))) return false;
+    // All visible text in the common wrapper must belong to those documents.
+    // A second heading or sender between them establishes a different boundary.
+    const nodes=document.createTreeWalker(shared,NodeFilter.SHOW_TEXT);
+    while(nodes.nextNode()) {
+        const n=nodes.currentNode;
+        if(clean(n.nodeValue) && !parts.some(p=>p.contains(n)) && display(n.parentElement)) return false;
+    }
+    const content=parts.map(p=>clean(p.innerText));
+    return content.every(Boolean) && new Set(content).size===parts.length;
+}
 function readingLayout() {
     if(layoutCache) return layoutCache;
     let candidates=preview ? bodies.filter(b=>preview.contains(b)) : bodies;
@@ -62,6 +97,10 @@ function readingLayout() {
     // A quoted reply can be rendered in its own sibling article after the reply toolbar.
     // Join it only when both sections have a common reading pane and the second has
     // neither its own message identity nor an independent Outlook header or action.
+    const totals=memberCounts(groups,scope).total;
+    const declaredSingle=totals.size===1 && totals.has(1);
+    const envelope='[data-item-id],[data-itemid],[data-message-id],[data-app-section="MessageCard" i],[data-app-section="ConversationItem" i],[role="listitem"][aria-posinset]';
+    let joined=0,quoteReason="ninguna";
     const merged=[];
     for(const g of groups) {
         const previous=merged.at(-1), body=g.parts[0];
@@ -81,11 +120,31 @@ function readingLayout() {
             /\d{1,2}[/.]\d{1,2}[/.]\d{4}.*\d{1,2}:\d{2}/.test(clean(e.innerText))));
 
         const ownedShell=shell && !shell.contains(previous?.parts[0] || document.body);
-        if(previous && sameRegion && !separateHeader && g.parts.every(quotedPart) && previous.parts.some(p=>cardHeader(previous.area,p)) &&
-            (!nextId || nextId===previousId) && (!ownedShell || !cardHeader(shell,body) &&
-            !buttons(shell).some(b=>replyAction.test(label(b)) || b.getAttribute('aria-expanded')==='false') && !lists(shell).length)) {
-            previous.parts.push(...g.parts);
-        } else merged.push(g);
+        const isQuote=previous && g.parts.every(quotedPart);
+        if(!isQuote) {merged.push(g);continue;}
+        const firstEnvelope=earlier?.parentElement?.closest(envelope), nextEnvelope=body.parentElement?.closest(envelope);
+        const sameEnvelope=!!firstEnvelope && firstEnvelope===nextEnvelope;
+        const conflictingId=nextId && previousId!==nextId ||
+            messageItemId(nextEnvelope) && messageItemId(firstEnvelope)!==messageItemId(nextEnvelope);
+        const ownStart=shell && !shell.contains(earlier) && !!cardHeader(shell,body);
+        const tools=ownedShell?buttons(shell):[];
+        const ownSender=ownedShell && all(shell,'[data-app-section="Sender" i],[data-testid="sender" i],address,time,[datetime]').some(e=>
+            display(e) && !withinContent(e) && !!(e.compareDocumentPosition(body)&Node.DOCUMENT_POSITION_FOLLOWING));
+        const hasFiles=ownedShell && (lists(shell).length || all(shell,'[aria-label],[title],small,span').some(e=>
+            !withinContent(e) && display(e) && (fileHint(e) || !e.childElementCount && sizeLine(e.textContent))));
+        const separateMember=ownedShell && (expandLabel(shell) || tools.some(expandLabel) ||
+            firstEnvelope && nextEnvelope && !sameEnvelope && nextEnvelope.hasAttribute('aria-posinset') &&
+            firstEnvelope.getAttribute('aria-posinset')!==nextEnvelope.getAttribute('aria-posinset'));
+        let reason="unida";
+        if(!sameRegion) reason="otro-panel";
+        else if(conflictingId) reason="id-de-mensaje-distinto";
+        else if(ownStart || ownSender || separateHeader || separateMember) reason="cabecera-o-miembro-propio";
+        else if(!previous.parts.some(p=>cardHeader(previous.area,p))) reason="falta-cabecera-principal";
+        else if(hasFiles) reason="adjuntos-en-sección";
+        else if(!sameEnvelope && !declaredSingle && tools.some(b=>replyAction.test(label(b)) || b.getAttribute('aria-expanded')==='false')) reason="acciones-sin-vínculo";
+        if(reason==="unida") {previous.parts.push(...g.parts);joined++;}
+        else merged.push(g);
+        quoteReason=reason;
     }
     groups=merged;
     if(scope && !preview) {
@@ -107,13 +166,15 @@ function readingLayout() {
         const header=cardHeader(g.area,g.parts[0]);
         return header?"cabecera="+JSON.stringify([lower(header.sender),header.date]):"";
     };
+    let split=0;
     for(const g of groups) {
         g.key=key(g);
         // Separate semantic bodies may be sections of an explicitly quoted message.
         // An unlabelled second body never certifies the whole card.
         g.ambiguous=g.parts.length>1 && !g.parts.slice(1).every(quotedPart);
+        if(g.ambiguous && ownedBodySections(g,declaredSingle)) {g.ambiguous=false;split+=g.parts.length-1;}
     }
-    layoutCache={groups,scope};
+    layoutCache={groups,scope,joined,quoteReason,split};
     return layoutCache;
 }
 function selectedCard() {
@@ -135,19 +196,7 @@ function visibleMemberPlan(facts={}) {
     facts.reason="carga-en-curso";
     if(groups.some(g=>!scope.contains(g.area)) || scope.closest('[aria-busy="true"]') ||
         all(scope,'[aria-busy="true"],[role="progressbar"]').some(display)) return null;
-    const total=new Set();
-    const include=n=>{if(Number(n)>0) total.add(Number(n));};
-    const countIn=name=>{for(const m of (name||'').matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)) include(m[1]);};
-    include(activeRow?.memberCount);countIn(accessibleName(scope));
-    for(const g of groups) include(g.area.getAttribute('aria-setsize'));
-    const list=groups[0].area.parentElement?.closest('[role="list"],ol,ul,[data-app-section="ConversationItems" i]');
-    // Some mail panes wrap each card in a layout div and put the total on the heading.
-    if(scope) for(const h of all(scope,subjectSelector+', [role="status"],[data-app-section="ConversationHeader" i]'))
-        if(display(h) && !withinContent(h) && !groups.some(g=>g.area.contains(h))) {
-            countIn(h.getAttribute('aria-description'));countIn(accessibleName(h));
-        }
-    const explicit=!!list && groups.every(g=>list.contains(g.area));
-    if(explicit) {countIn(accessibleName(list));include(list.getAttribute('aria-setsize'));}
+    const {total,list,explicit}=memberCounts(groups,scope);
     facts.expected=total.size===1?[...total][0]:total.size>1?-1:0;
     facts.reason="cantidad-distinta";
     if(total.size) { if(total.size!==1 || !total.has(groups.length)) return null; }
@@ -170,9 +219,10 @@ function paneReport() {
     const v=choice?.parts.length && !choice.ambiguous?cardView(choice):null;
     const meta=v?outlookControls():null;
     const facts={},plan=visibleMemberPlan(facts);
-    return {bodies:bodies.length,documents:all(document,'[role="document"]').filter(display).length,
-        groups:groups.length,ownHeaders:groups.filter(hasHeader).length,withIds:groups.filter(g=>!!g.key).length,
-        quoted:bodies.filter(quotedPart).length,closed:groups.filter(g=>g.trigger).length,expected:facts.expected ?? activeRow?.memberCount ?? 0,reason:facts.reason,
+    const total=memberCounts(groups,layout.scope).total;
+    return {bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
+        sections:layout.split,inactive:mountedBodies.length-bodies.length,joined:layout.joined,quoteReason:layout.quoteReason,nativeIds:groups.filter(g=>messageItemId(g.area)).length,groups:groups.length,ownHeaders:groups.filter(hasHeader).length,withIds:groups.filter(g=>!!g.key).length,
+        quoted:bodies.filter(quotedPart).length,closed:groups.filter(g=>g.trigger).length,expected:facts.expected ?? (total.size===1?[...total][0]:0),reason:facts.reason,
         scope:!!layout.scope,plan:!!plan,recipient:!!meta?.recipientMarker,
         senderControls:meta?.senderControls || 0,nativeSenders:meta?.explicitSenders || 0,address:!!meta?.sender,
         date:!!meta?.dates?.length};
