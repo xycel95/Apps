@@ -36,10 +36,12 @@ const mountedBodies=admitted.filter(e=>!admitted.some(parent=>parent!==e && pare
 // Outlook can keep several message tabs mounted. A background mail tab is
 // different from part of the currently open message that is merely scrolled offscreen.
 const inactiveSurfaces=new Set();
+const mailContent=e=>!!e.closest(editorSelector+',[role="document"]') || possibleBodies.some(b=>b.contains(e));
 for(const strip of all(document,'[role="tablist"]')) {
-    const tabs=all(strip,'[role="tab"][aria-controls]').filter(t=>t.closest('[role="tablist"]')===strip);
+    if(!painted(strip) || mailContent(strip)) continue;
+    const tabs=all(strip,'[role="tab"][aria-controls]').filter(t=>!mailContent(t) && t.closest('[role="tablist"]')===strip);
     const targets=t=>(t.getAttribute('aria-controls')||'').split(/\s+/).map(id=>document.getElementById(id))
-        .filter(p=>p?.matches('[role="tabpanel"]') && mountedBodies.some(b=>p.contains(b)));
+        .filter(p=>p?.matches('[role="tabpanel"]') && !mailContent(p) && mountedBodies.some(b=>p.contains(b)));
     const current=tabs.filter(t=>painted(t) && t.getAttribute('aria-selected')==='true');
     if(current.length!==1) continue;
     const active=targets(current[0]);
