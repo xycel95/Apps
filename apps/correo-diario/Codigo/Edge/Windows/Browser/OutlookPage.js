@@ -78,7 +78,10 @@ const attachmentName = c => {
 };
 function fileFields(tile) {
     const id=tile.getAttribute('data-attachment-id') || tile.getAttribute('data-attachmentid') || '';
-    const size=lines(tile).find(sizeLine) || '';
+    // A size rendered inline can share its innerText line with the name and menu.
+    const labels=all(tile,'small,span,div').filter(e=>!e.childElementCount && display(e) && !withinContent(e));
+    const sizes=new Set([...lines(tile),...labels.map(e=>clean(e.textContent))].filter(sizeLine));
+    const size=sizes.size===1?[...sizes][0]:'';
     return [id,attachmentName(tile),size];
 }
 const fileIdentity=tile=>JSON.stringify(fileFields(tile));
