@@ -1,5 +1,5 @@
 // W3C Execute Script on the explicitly selected Outlook origin. No network calls or session storage.
-const [origin, operation, arg, activeRow, paneMember] = arguments;
+const [origin, operation, arg, activeRow, paneMember, fileToken] = arguments;
 const fail = code => ({error:code});
 if (location.origin !== origin) return fail("origen");
 const all = (root, selector) => Array.from(root.querySelectorAll(selector));
@@ -85,6 +85,31 @@ function fileFields(tile) {
     return [id,attachmentName(tile),size];
 }
 const fileIdentity=tile=>JSON.stringify(fileFields(tile));
+const fileTag='data-cd-ficha-archivo';
+function fileBinding(tile) {
+    const value=tile.getAttribute(fileTag) || '';
+    return fileToken && value.startsWith(fileToken+':')?value:'';
+}
+function comparableSize(value) {
+    const match=clean(value).match(/^(\d+(?:[.,]\d+)?)\s*([a-z]+)$/i);
+    if(!match) return clean(value);
+    const [whole,fraction='']=match[1].replace(',','.').split('.');
+    return whole+'.'+fraction.replace(/0+$/,'')+match[2].toLowerCase();
+}
+function resolveTile(cards) {
+    if(!cards) return null;
+    if(!arg.binding) {
+        const byIndex=cards[arg.index];return byIndex && fileIdentity(byIndex)===arg.key?byIndex:null;
+    }
+    const matching=cards.filter(c=>{
+        const [id,name,size]=fileFields(c),binding=fileBinding(c);
+        if(name!==arg.name || id && arg.id && id!==arg.id || size && arg.size && comparableSize(size)!==comparableSize(arg.size)) return false;
+        if(binding) return binding===arg.binding;
+        return !!(id && id===arg.id || size && arg.size && comparableSize(size)===comparableSize(arg.size));
+    });
+    const bound=matching.filter(c=>fileBinding(c)===arg.binding);
+    return bound.length===1?bound[0]:!bound.length && matching.length===1?matching[0]:null;
+}
 const editor = all(document,editorSelector).some(e=>display(e) && isBody(e));
 function selectionCount() {
     const re=/^(?:([\d.,\u00a0 ]+)\s+(?:(?:conversaciones?|mensajes?|elementos?)\s+seleccionad[oa]s?|(?:conversations?|items?|messages?)\s+selected)|(?:seleccionad[oa]s?|selected)\s*[:·]?\s*([\d.,\u00a0 ]+))\s*$/i;
@@ -165,7 +190,7 @@ function cardView(g) {
         if(selected.length===1) titlesFromRow=all(selected[0],'span,div').filter(e=>display(e) && !e.childElementCount).map(titleOf);
     }
     const wanted=(titlesFromRow || []).map(subjectKey);
-    const card=preview?null:normalCard(body);
+    const card=preview?null:g.headerArea || normalCard(body);
     for(let p=body.parentElement;p && p!==document.body;p=p.parentElement) {
         if(!preview && (all(p,'[data-correo-lista],nav,[role="tree"]').some(e=>!withinContent(e)) || p.matches('[data-correo-lista]'))) break;
         let titles=all(p,preview?heading2:subjectSelector).filter(e=>!withinContent(e) && display(e) && !e.closest('button,[role="button"],[role="toolbar"]'));
@@ -186,7 +211,7 @@ function cardView(g) {
                 !e.closest('[role="status"],[role="alert"],[role="menu"],[role="listbox"]'));
             const headers=headerNodes.map(e=>clean(e.innerText || label(e))).filter(Boolean);
             if(!headers.length && card && p.contains(card)) headers.push(...visibleHeader(card,body));
-            if((preview || headers.length) && (title || headers.length)) return {area,body,parts:g.parts,card:g.area,title:title || "(Sin asunto)",headers};
+            if((preview || headers.length) && (title || headers.length)) return {area,body,parts:g.parts,card:g.area,headerArea:g.headerArea,title:title || "(Sin asunto)",headers};
         }
         if(p===preview) break;
     }
@@ -235,9 +260,10 @@ function contents(v) {
     const denied=buttons(v.area).some(e=>/^(?:no reenviar|do not forward)$/i.test(label(e))) ||
         all(v.area,'[role="alert"],[role="status"]').some(e=>!withinContent(e) && display(e) && /(?:no (?:se )?pued[eas]* (?:imprimir|descargar)|printing is (?:disabled|not allowed)|cannot print|rights.protected)/i.test(clean(e.innerText)));
     if(denied) return fail("protegido");
-    const files=cards.map(c=>{
+    const files=cards.map((c,index)=>{
+        if(arg.bindFiles && /^[a-f0-9]{32}$/.test(fileToken)) c.setAttribute(fileTag,fileToken+':'+index);
         const fields=fileFields(c),[id,name,size]=fields;
-        return {id,name,size,key:JSON.stringify(fields),mail:mailCard(c)};
+        return {id,name,size,binding:fileBinding(c),key:JSON.stringify(fields),mail:mailCard(c)};
     });
     if(files.some(f=>!f.name)) return fail("nombre-adjunto");
     return {title:v.title,headers:v.headers,body:v.parts.map(p=>p.innerText || "").join("\n"),files,
@@ -249,6 +275,10 @@ function clearPrint(token) {
     document.getElementById("cd-head-"+token)?.remove();
     for(const attr of ["data-cd-path","data-cd-part"])
         for(const el of all(document,"["+attr+'="'+token+'"]')) el.removeAttribute(attr);
+}
+if(operation==="release-files") {
+    if(/^[a-f0-9]{32}$/.test(fileToken)) for(const c of all(document,'['+fileTag+']')) if(fileBinding(c)) c.removeAttribute(fileTag);
+    return true;
 }
 if(operation==="probe-panel") return paneReport();
 if(operation.startsWith("details-") || operation.startsWith("file-") || operation.startsWith("sender-") || operation==="metadata" || operation==="control-clear") return outlookControls();

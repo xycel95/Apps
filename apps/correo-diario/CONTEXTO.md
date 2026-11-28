@@ -1,5 +1,11 @@
 # Continuar CorreoDiario
 
+## 0.8.7
+
+El lector asocia una cabecera externa con el primer cuerpo cuando Outlook garantiza que el panel contiene un solo mensaje y una cita contigua. Las identidades incompatibles, los remitentes sin verificar y los hilos incompletos siguen pendientes. El grupo de miembros puede estar ligado a la fila por su nombre accesible. Las tarjetas de adjuntos se vinculan durante la lectura, su orden puede variar y se comprueban el nombre, la identidad y el tamaño antes de publicar.
+
+La muestra MailboxLayout contiene tres respuestas con citas, una conversación de tres miembros, dos adjuntos que intercambian su posición y una ficha de contacto incrustada. La lectura de la versión 0.8.6 sobre esos datos ficticios dio los cuatro motivos del diagnóstico y verificó cero de seis filas. La prueba separada de casos ambiguos comprueba que la aplicación evita crear carpetas incompletas.
+
 ## 0.8.6
 
 El lector comprueba qué panel de correo identifica Outlook como activo. Para unir una cita con acciones propias verifica la cabecera original, el recuento de la conversación o el contenedor de mensaje común, y descarta indicios de otro remitente, mensaje o adjunto. Las partes de un cuerpo pueden compartir un contenedor propio verificable. Las identidades que se contradicen y las conversaciones que anuncian miembros sin mostrar continúan pendientes.

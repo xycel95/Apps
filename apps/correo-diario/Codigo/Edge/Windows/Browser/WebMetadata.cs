@@ -56,7 +56,12 @@ internal sealed partial class OutlookSelection
                     await edge.Click(ElementId(control),ct);
                     sender=await Wait(async ()=>(await Run("sender-value",args,ct)).GetString(),"direccion-del-remitente",4,ct);
                 }
-                catch(WebExportException e) when(e.Code=="direccion-del-remitente") { }
+                catch(WebExportException e) when(e.Code=="direccion-del-remitente")
+                {
+                    var probe=await Run("sender-probe",args,ct);
+                    if(probe.ValueKind==JsonValueKind.Object)
+                        log.Event("Ficha del remitente",$"tarjeta vinculada {probe.GetProperty("card").GetBoolean()} · marcos {probe.GetProperty("frames")} · legibles {probe.GetProperty("readable")} · zonas de perfil {probe.GetProperty("shadows")} · campos de correo {probe.GetProperty("fields")}");
+                }
                 finally { await CloseDisclosure("sender-close",args); }
             }
         }

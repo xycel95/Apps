@@ -18,7 +18,7 @@ Si Outlook no expone todas las filas marcadas, la aplicación puede usar una vis
 
 **Mostrar Outlook web** recupera la ventana para otro lote. **Cerrar ventana web** termina esa sesión. La primera apertura puede descargar de Microsoft el controlador firmado correspondiente al Edge instalado. Para este modo basta con que el equipo permita el controlador y que puedas acceder al buzón en esa ventana.
 
-Si queda un correo pendiente, ábrelo en la ventana de Edge de CorreoDiario y pulsa **Copiar diagnóstico** en la aplicación. Puedes hacerlo al terminar el lote. El informe incluye las cantidades de mensajes, citas y cabeceras que ve la aplicación. Los asuntos, direcciones y textos del correo quedan fuera del informe.
+Si queda un correo pendiente, ábrelo en la ventana de Edge de CorreoDiario y pulsa **Copiar diagnóstico** en la aplicación. Puedes hacerlo al terminar el lote. El informe muestra dónde están la cabecera y la cita, cuántos miembros devolvió la conversación y qué dato cambió en los adjuntos. Cuando la ficha del remitente no aporta una dirección inequívoca, indica si encontró un campo de correo o una ficha incrustada. Los asuntos, direcciones y textos del correo quedan fuera del informe.
 
 ## Archivos locales
 

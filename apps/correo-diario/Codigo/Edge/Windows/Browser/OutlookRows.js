@@ -121,28 +121,54 @@ function folderRows() {
     }
     if(operation==="rows-scroll") return scrollToOffset(box,arg.top);
     const toggleName=/^(?:expandir|contraer|expand|collapse|desplegar|plegar|mostrar|ocultar|show|hide)\s+(?:(?:la|esta|the|this)\s+)?(?:conversación|conversation)\b/iu;
-    const toggle=r=>buttons(r).find(b=>b.closest(rowSelector)===r && toggleName.test(label(b)));
+    const toggle=r=>{
+        const own=buttons(r).filter(b=>b.closest(rowSelector)===r);
+        const named=own.filter(b=>toggleName.test(label(b)));
+        if(named.length===1) return named[0];
+        // Outlook sometimes puts the count on the row and just "Expandir" on its chevron.
+        if(!/[1-9]\d*\s+(?:mensajes?|messages?|correos?)\b/i.test([accessibleName(r),r.getAttribute('aria-description'),r.title].join(' ')) &&
+            !r.hasAttribute('aria-expanded')) return null;
+        const controls=own.filter(b=>(b.hasAttribute('aria-expanded') || r.hasAttribute('aria-expanded')) &&
+            (/^(?:expandir|contraer|desplegar|plegar|expand|collapse|mostrar mensajes|ocultar mensajes)$/i.test(label(b)) ||
+             (!label(b) && (b.hasAttribute('aria-controls') || b.querySelector('[data-icon-name^="Chevron" i]')))));
+        return controls.length===1?controls[0]:null;
+    };
     function isExpanded(r,b) {
         const state=b?.getAttribute('aria-expanded') ?? r.getAttribute('aria-expanded');
         return state===null ? /^(?:contraer|collapse|plegar) /i.test(b?label(b):"") : state==="true";
     }
     const itemFields=['data-item-id','data-itemid','data-message-id','data-selection-key'];
     const itemId=e=>itemFields.map(k=>e.getAttribute(k)).find(Boolean);
-    const memberKey=r=>itemId(r) || r.id;
+    const memberKey=r=>{
+        const wrapper=r.parentElement;
+        const wrapped=wrapper && all(wrapper,rowSelector).length===1?itemId(wrapper):null;
+        const position=r.getAttribute('aria-posinset');
+        return itemId(r) || wrapped || r.id || (/^[1-9]\d*$/.test(position)?'posición-en-hilo='+position:null);
+    };
+    const threadId=r=>['data-convid','data-conversation-id','data-conversationid'].map(k=>r.getAttribute(k)).find(Boolean);
+    const announced=r=>{
+        const b=toggle(r);
+        const text=[accessibleName(r),r.getAttribute('aria-description'),r.title,b && label(b),b?.getAttribute('aria-description')].join(' ');
+        return [...text.matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)].map(m=>Number(m[1]));
+    };
     function members(parent) {
         const b=toggle(parent);
         if(!b || !isExpanded(parent,b)) return [];
         const refs=[b,parent].flatMap(e=>['aria-controls','aria-owns'].flatMap(a=>(e.getAttribute(a)||'').split(/\s+/))).filter(Boolean);
         const owned=refs.map(id=>document.getElementById(id)).filter(e=>e && e!==parent && e!==list &&
             !withinContent(e) && !e.contains(parent) && !e.closest('nav,[role="navigation"]'));
+        for(const group of all(list,'[role="group"][aria-labelledby],[role="list"][aria-labelledby]')) {
+            const labels=(group.getAttribute('aria-labelledby')||'').split(/\s+/);
+            if(!group.contains(parent) && display(group) && (parent.id && labels.includes(parent.id) || b.id && labels.includes(b.id))) owned.push(group);
+        }
         let found=[...new Set([parent,...owned].flatMap(g=>[...(g!==parent && g.matches(rowSelector)?[g]:[]),...all(g,rowSelector)]))].filter(eligible);
         if(!found.length) {
             const level=Number(parent.getAttribute('aria-level'));
-            const conversation=parent.getAttribute('data-convid') || parent.getAttribute('data-conversation-id');
+            const conversation=threadId(parent);
             const flat=all(list,rowSelector).filter(eligible);
             for(const r of flat.slice(flat.indexOf(parent)+1)) {
                 const deeper=level>0 && Number(r.getAttribute('aria-level'))===level+1;
-                const same=conversation && (r.getAttribute('data-convid') || r.getAttribute('data-conversation-id'))===conversation && itemId(r);
+                const same=conversation && threadId(r)===conversation && memberKey(r) && !toggle(r);
                 if(!deeper && !same) break;
                 found.push(r);
             }
@@ -189,14 +215,17 @@ function folderRows() {
         if(!b || isExpanded(row,b)!==arg.expanded) return null;
         return b;
     }
+    if(operation==="rows-group-probe") {
+        const b=row && toggle(row), visible=b?members(row):[];
+        return {control:!!b,expanded:!!b && isExpanded(row,b),announced:row?[...new Set(announced(row))]:[],
+            visible:visible.length,keys:new Set(visible.map(memberKey).filter(Boolean)).size};
+    }
     if(operation==="rows-members") {
         if(!row) return null;
         const found=members(row);
         if(!found.length) return null;
         const setSizes=found.map(r=>Number(r.getAttribute('aria-setsize'))).filter(n=>n>0);
-        const b=toggle(row);
-        const countText=[row.getAttribute('aria-label'),b?.getAttribute('aria-label'),b?.getAttribute('title')].filter(Boolean).join(' ');
-        const counts=[...countText.matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)].map(m=>Number(m[1]));
+        const counts=announced(row);
         const expected=new Set([...setSizes,...counts]);
         if(expected.size!==1 || !expected.has(found.length)) return null;
         const keys=found.map(memberKey);

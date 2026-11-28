@@ -176,6 +176,7 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
 """;
 
     private static readonly string PanelFixture=ReadFixture("PanelSamples.html");
+    private static readonly string MailboxFixture=ReadFixture("MailboxLayout.html");
     private static readonly string SurfaceFixture=ReadFixture("ReadingSurfaces.html");
     private static string ReadFixture(string name)
     {
@@ -220,7 +221,7 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
                     var first=await reader.ReadLineAsync(stop.Token);
                     if(first==null) return;
                     while(await reader.ReadLineAsync(stop.Token) is {Length:>0}) {}
-                    string sample=first.StartsWith("GET /muestra?case=lectura-")?SurfaceFixture:
+                    string sample=first.StartsWith("GET /muestra?case=buzon-")?MailboxFixture:first.StartsWith("GET /muestra?case=lectura-")?SurfaceFixture:
                         first.StartsWith("GET /muestra?case=estructura-")?PanelFixture:WebFixture;
                     var bytes=first.StartsWith("GET /muestra")?Encoding.UTF8.GetBytes(sample):Array.Empty<byte>();
                     var header=Encoding.ASCII.GetBytes("HTTP/1.1 "+(bytes.Length>0?"200 OK":"404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\nConnection: close\r\n\r\n");
@@ -498,6 +499,35 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(Clipboard.GetText().Contains("fila-activa-distinta") && Clipboard.GetText().Contains("direccion-del-remitente") &&
                 Directory.GetDirectories(surfaces).Length==completeFolders.Length && !Directory.GetFiles(surfaces).Any(),
                 "dos identidades, una conversación parcial, otra fila activa y un remitente ambiguo impiden publicar");
+            var actual=Directory.CreateDirectory(Path.Combine(sandbox,"correos-por-mensaje")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=actual);
+            Navigate("buzon-cita");Go("Copiar diagnóstico");
+            Check(Clipboard.GetText().Contains("cabeceras externas 1") && Clipboard.GetText().Contains("secciones unidas 1") &&
+                !Clipboard.GetText().Contains("example.test"),"la disposición de la cabecera externa se explica sin datos del correo");
+            Scenario("buzon-seis","Verificados 8 de 8");
+            string Archive(int n)=>Path.Combine(actual,$"2026-11-28_09.{n:D2}_buzon{n}@example.test_Trámite de ejemplo {(n>=20?2:n)}");
+            foreach(int n in new[]{1,21,22,23,3,4,5,6})
+            {
+                var dir=Archive(n);var pdf=TextOf(dir);
+                var files=n==3?2:n==5||n==21?1:0;
+                Check(pdf.Contains($"Contenido individual {n}.") && (n is not (1 or 5 or 6) || pdf.Contains($"Respuesta citada {n}.")) &&
+                    !pdf.Contains("Vista parcial") && Directory.GetFiles(dir).Length==files+1 &&
+                    Enumerable.Range(1,files).All(k=>File.ReadAllText(Path.Combine(dir,$"anexo-{n}-{k}.txt"))==$"Contenido del archivo {n}/{k}"),
+                    $"el archivo de la segunda muestra contiene exclusivamente el correo y los adjuntos propios {n}");
+            }
+            Check(Directory.GetDirectories(actual).Length==8 && !Directory.GetFiles(actual).Any(),
+                "seis filas seleccionadas producen ocho correos individuales y cuatro adjuntos verificados");
+            Scenario("buzon-cabecera","Verificados 1 de 1");
+            Check(File.Exists(Path.Combine(Archive(3)+" (2)","Correo.pdf")),"el menú del mensaje de la barra de respuesta aporta el campo De");
+            Scenario("buzon-orden","Verificados 1 de 1");
+            var reordered=Archive(3)+" (3)";
+            Check(Enumerable.Range(1,2).All(n=>File.ReadAllText(Path.Combine(reordered,$"anexo-3-{n}.txt"))==$"Contenido del archivo 3/{n}"),
+                "la segunda descarga sigue asociada a su archivo aunque el menú reordene las tarjetas tras la primera");
+            Scenario("buzon-incierto","Verificados 0 de 4");Go("Copiar diagnóstico");
+            var newReport=Clipboard.GetText();
+            Check(Directory.GetDirectories(actual).Length==10 && !Directory.GetFiles(actual).Any() && newReport.Contains("Desglose de la fila") &&
+                newReport.Contains("Ficha del remitente") && newReport.Contains("lista de adjuntos") && !newReport.Contains("example.test") &&
+                !newReport.Contains("Contenido individual"),"una cita ajena, un miembro ausente, un archivo cambiado y dos direcciones se quedan pendientes");
             Go("Cerrar ventana web");
             Check(Wait(()=>Ui(()=>Desc(form).OfType<Button>().Any(b=>b.Text=="Abrir Outlook web" && b.Enabled)
                 && !ButtonFor("Exportar selección web").Enabled && !ButtonFor("Cerrar ventana web").Enabled),20),"la sesión dedicada se cierra desde la aplicación");

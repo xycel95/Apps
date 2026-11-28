@@ -12,7 +12,7 @@ internal sealed record WebState(string Kind, int Count, string[] Keys)
 {
     internal WebRow[] Rows { get; init; } = [];
 }
-internal sealed record WebFile(string Name, string Key, bool Mail,string Id,string Size);
+internal sealed record WebFile(string Name, string Key, bool Mail,string Id,string Size,string Binding);
 internal sealed record WebMessage(string Title, string[] Headers, string Body, WebFile[] Files, int Images);
 internal sealed record WebResult(string Folder, int Total, int Saved, int Attachments, bool Cancelled, string? Problem, int UnresolvedGroups, string[] Pending);
 
@@ -23,6 +23,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
     private static readonly string Page = LoadScript("OutlookPage.js") + "\n" + LoadScript("OutlookRows.js") + "\n" + LoadScript("OutlookReading.js") + "\n" + LoadScript("OutlookControls.js");
     private int expectedDraft;
     private string? paneMember;
+    private string? fileToken;
     private string origin = "";
 
     private static string LoadScript(string name)
@@ -72,7 +73,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
 
     private async Task<JsonElement> Run(string operation, object args, CancellationToken ct)
     {
-        var result = await edge.Evaluate(Page, [origin, operation, args, (object?)activeRow ?? new {}, (object?)paneMember ?? ""], ct);
+        var result = await edge.Evaluate(Page, [origin, operation, args, (object?)activeRow ?? new {}, (object?)paneMember ?? "",fileToken ?? ""], ct);
         if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("error", out var code)) throw Fault(code.GetString()!);
         return result;
     }
@@ -97,6 +98,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                 " · secciones citadas "+N("quoted")+" · plegadas "+N("closed")+" · cantidad anunciada "+N("expected")+
                 " · secciones unidas "+N("joined")+" · vínculo de cita "+p.GetProperty("quoteReason").GetString()+
                 " · identidades de mensaje "+N("nativeIds")+" · cuerpos inactivos "+N("inactive")+" · partes del mismo cuerpo "+N("sections")+
+                " · cabeceras externas "+N("sharedHeaders")+" · disposición "+p.GetProperty("shape").GetString()+
                 " · panel delimitado "+B("scope")+" · desglose "+p.GetProperty("reason").GetString()+
                 " · marca Para "+B("recipient")+" · campos De "+N("nativeSenders")+" · controles de remitente "+N("senderControls")+
                 " · dirección visible "+B("address")+" · fecha visible "+B("date"));
@@ -188,7 +190,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         throw Fault(last.Kind=="compose" && last.Count==0 && peak==0 ? "borrador-vacío" : "cantidad");
     }
 
-    private async Task<WebMessage> Info(bool dialog, CancellationToken ct)
+    private async Task<WebMessage> Info(bool dialog, CancellationToken ct,bool bindFiles=false)
     {
         bool imagePending = false;
         var timer = Stopwatch.StartNew();
@@ -197,7 +199,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
             ct.ThrowIfCancellationRequested();
             try
             {
-                var v = await Run("info",new { dialog },ct);
+                var v = await Run("info",new { dialog,bindFiles },ct);
                 if (v.ValueKind==JsonValueKind.Object) return v.Deserialize<WebMessage>(Json)!;
             }
             catch(WebExportException e) when(e.Code=="imagen") { imagePending = true; }
@@ -210,24 +212,37 @@ internal sealed partial class OutlookSelection(EdgeSession session)
     private static string LayoutText(string value) =>
         Regex.Replace(Regex.Replace(value.Normalize(NormalizationForm.FormC),@"[\u200B\u200E\u200F\u202A-\u202E\u2066-\u2069]",""),@"\s+"," ").Trim();
 
+    private static string SizeText(string value)
+    {
+        var match=Regex.Match(value,@"^\s*(\d+(?:[,.]\d+)?)\s*([a-z]+)\s*$",RegexOptions.IgnoreCase);
+        if(match.Success && decimal.TryParse(match.Groups[1].Value.Replace(',','.'),System.Globalization.CultureInfo.InvariantCulture,out var size))
+            return size.ToString("G29",System.Globalization.CultureInfo.InvariantCulture)+match.Groups[2].Value.ToUpperInvariant();
+        return LayoutText(value);
+    }
+
     private static string? Difference(WebMessage a,WebMessage b)
     {
         if(LayoutText(a.Title)!=LayoutText(b.Title)) return "asunto";
         if(LayoutText(a.Body)!=LayoutText(b.Body)) return "cuerpo";
         if(a.Images!=b.Images) return "imágenes";
         if(!a.Headers.Select(LayoutText).SequenceEqual(b.Headers.Select(LayoutText))) return "cabecera";
-        if(a.Files.Length!=b.Files.Length) return "lista de adjuntos";
-        for(int i=0;i<a.Files.Length;i++)
+        if(a.Files.Length!=b.Files.Length) return $"lista de adjuntos (cantidad {a.Files.Length}/{b.Files.Length})";
+        var remaining=b.Files.ToList();
+        foreach(var f in a.Files)
         {
-            var original=a.Files[i];
-            var current=b.Files[i];
-            if(original==current) continue;
-            // Outlook can supply its attachment ID after the file has been downloaded.
-            // Accept that enrichment only for an unambiguous, unchanged name and size.
-            if(original.Id.Length!=0 || current.Id.Length==0 || original.Name!=current.Name ||
-                original.Mail!=current.Mail || original.Size.Length==0 || original.Size!=current.Size ||
-                a.Files.Count(f=>f.Name==original.Name && f.Size==original.Size)!=1 ||
-                b.Files.Count(f=>f.Name==current.Name && f.Size==current.Size)!=1) return "lista de adjuntos";
+            var bound=remaining.Where(c=>f.Binding.Length>0 && c.Binding==f.Binding).ToArray();
+            var named=remaining.Where(c=>LayoutText(c.Name)==LayoutText(f.Name) && c.Mail==f.Mail).ToArray();
+            if(named.Length==0) return "lista de adjuntos (nombre o tipo)";
+            bool Compatible(WebFile c) =>
+                (f.Id.Length==0 || c.Id.Length==0 || f.Id==c.Id) &&
+                (f.Size.Length==0 || c.Size.Length==0 || SizeText(f.Size)==SizeText(c.Size));
+            var candidates=named.Where(Compatible).Where(c=>
+                (c.Binding.Length==0 || f.Binding.Length==0 || c.Binding==f.Binding) &&
+                (f.Binding.Length>0 && c.Binding==f.Binding || f.Id.Length>0 && c.Id==f.Id ||
+                 f.Size.Length>0 && c.Size.Length>0 && SizeText(c.Size)==SizeText(f.Size))).ToArray();
+            if(bound.Length==1) candidates=candidates.Where(c=>c==bound[0]).ToArray();
+            if(candidates.Length!=1) return candidates.Length==0?"lista de adjuntos (identidad o tamaño)":"lista de adjuntos (correspondencia ambigua)";
+            remaining.Remove(candidates[0]);
         }
         return null;
     }
@@ -298,7 +313,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         if(file.Mail || SourceMail(file.Name)) throw Fault("adjunto-correo");
         if(Directory.EnumerateFileSystemEntries(edge.Downloads).Any()) { edge.Invalid=true; throw Fault("descarga-incierta"); }
         var token=Guid.NewGuid().ToString("N");
-        var args=new {token,index,key=file.Key,name=file.Name,dialog};
+        var args=new {token,index,key=file.Key,name=file.Name,id=file.Id,size=file.Size,binding=file.Binding,dialog};
         var action=await Run("file-start",args,ct);
         bool direct=action.GetProperty("mode").GetString()=="direct";
         bool awaitingFile=false;
@@ -431,6 +446,8 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                                 }
                                 catch(WebExportException error) when(error.Code=="hilo-sin-desglose")
                                 {
+                                    var groupProbe=await Run("rows-group-probe",new {token,row.Key},ct);
+                                    log.Event("Desglose de la fila",$"control {groupProbe.GetProperty("control")} · desplegado {groupProbe.GetProperty("expanded")} · anunciados {groupProbe.GetProperty("announced")} · miembros visibles {groupProbe.GetProperty("visible")} · identificados {groupProbe.GetProperty("keys")}");
                                     await CloseOwnGroup(token,ct);
                                 }
                             }
@@ -456,7 +473,8 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                         opened=true;
                     }
                     phase="Leer cuerpo y adjuntos en Outlook";
-                    var mail=await Info(draft,ct);
+                    fileToken=Guid.NewGuid().ToString("N");
+                    var mail=await Info(draft,ct,true);
                     heading=mail.Title;
                     phase="Identificar remitente y fecha";
                     string stem=await FolderName(mail.Title,log,ct);
@@ -518,6 +536,13 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                 finally
                 {
                     if(staging!=null && Directory.Exists(staging)) Directory.Delete(staging,true);
+                    if(fileToken!=null)
+                    {
+                        using var clear=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        try { if(!edge.Invalid) await Run("release-files",new {},clear.Token); }
+                        catch(Exception error) { log.Fault("Retirar marcas de adjuntos",error); }
+                        finally { fileToken=null; }
+                    }
                 }
                 processed=index+1;
                 if(opened)

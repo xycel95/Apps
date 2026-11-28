@@ -27,6 +27,25 @@ function cardHeader(area,body) {
     const sender=clean(person.innerText || accessibleName(person) || person.title);
     return sender?{sender,date}:null;
 }
+// A native sender header can be a sibling of the first article in a one-message thread.
+function singleHeaderArea(first, parts, scope) {
+    if(!scope || !parts.length || !scope.contains(first) || !scope.matches(mailRegion+', [role="list"]')) return null;
+    const inScope=bodies.filter(b=>scope.contains(b));
+    if(inScope[0]!==first || inScope.length!==parts.length || !inScope.every(b=>parts.includes(b))) return null;
+    for(let p=first.parentElement;p && scope.contains(p);p=p.parentElement) {
+        if(p.querySelector('[data-correo-lista],nav,[role="tree"],[contenteditable="true"]')) break;
+        // An intervening header, even one drawn outside both articles, belongs to another message.
+        if(!cardHeader(p,first)) { if(p===scope) break;continue; }
+        const before=e=>display(e) && !withinContent(e) && !e.contains(first) &&
+            !!(e.compareDocumentPosition(first)&Node.DOCUMENT_POSITION_FOLLOWING);
+        const personal=all(p,'[data-app-section="Sender" i],[data-testid="sender" i],address').filter(before);
+        const senders=personal.filter(e=>!personal.some(other=>other!==e && e.contains(other)));
+        const heads=all(p,'header,[data-app-section="MessageHeader" i]').filter(before);
+        if(senders.length>1 || heads.filter(e=>!heads.some(child=>child!==e && e.contains(child))).length>1) return null;
+        return p;
+    }
+    return null;
+}
 function memberCounts(groups,scope) {
     const total=new Set();
     const include=n=>{if(Number(n)>0) total.add(Number(n));};
@@ -100,7 +119,7 @@ function readingLayout() {
     const totals=memberCounts(groups,scope).total;
     const declaredSingle=totals.size===1 && totals.has(1);
     const envelope='[data-item-id],[data-itemid],[data-message-id],[data-app-section="MessageCard" i],[data-app-section="ConversationItem" i],[role="listitem"][aria-posinset]';
-    let joined=0,quoteReason="ninguna";
+    let joined=0,quoteReason="ninguna",sharedHeaders=0;
     const merged=[];
     for(const g of groups) {
         const previous=merged.at(-1), body=g.parts[0];
@@ -136,14 +155,20 @@ function readingLayout() {
         const separateMember=ownedShell && (expandLabel(shell) || tools.some(expandLabel) ||
             firstEnvelope && nextEnvelope && !sameEnvelope && nextEnvelope.hasAttribute('aria-posinset') &&
             firstEnvelope.getAttribute('aria-posinset')!==nextEnvelope.getAttribute('aria-posinset'));
+        const ownMain=previous.parts.some(p=>cardHeader(previous.area,p));
+        const siblingHeader=!ownMain && declaredSingle && !previous.parts.some(quotedPart) ?
+            singleHeaderArea(previous.parts[0],[...previous.parts,...g.parts],scope):null;
         let reason="unida";
         if(!sameRegion) reason="otro-panel";
         else if(conflictingId) reason="id-de-mensaje-distinto";
         else if(ownStart || ownSender || separateHeader || separateMember) reason="cabecera-o-miembro-propio";
-        else if(!previous.parts.some(p=>cardHeader(previous.area,p))) reason="falta-cabecera-principal";
+        else if(!ownMain && !siblingHeader) reason="falta-cabecera-principal";
         else if(hasFiles) reason="adjuntos-en-sección";
         else if(!sameEnvelope && !declaredSingle && tools.some(b=>replyAction.test(label(b)) || b.getAttribute('aria-expanded')==='false')) reason="acciones-sin-vínculo";
-        if(reason==="unida") {previous.parts.push(...g.parts);joined++;}
+        if(reason==="unida") {
+            if(siblingHeader) {previous.headerArea=siblingHeader;sharedHeaders++;}
+            previous.parts.push(...g.parts);joined++;
+        }
         else merged.push(g);
         quoteReason=reason;
     }
@@ -175,7 +200,12 @@ function readingLayout() {
         g.ambiguous=g.parts.length>1 && !g.parts.slice(1).every(quotedPart);
         if(g.ambiguous && ownedBodySections(g,declaredSingle)) {g.ambiguous=false;split+=g.parts.length-1;}
     }
-    layoutCache={groups,scope,joined,quoteReason,split};
+    if(groups.length===1 && !groups[0].headerArea && groups[0].parts.length && !cardHeader(groups[0].area,groups[0].parts[0]) &&
+        declaredSingle && !groups[0].ambiguous) {
+        const g=groups[0];g.headerArea=singleHeaderArea(g.parts[0],g.parts,scope);
+        if(g.headerArea) sharedHeaders++;
+    }
+    layoutCache={groups,scope,joined,quoteReason,split,sharedHeaders};
     return layoutCache;
 }
 function selectedCard() {
@@ -221,7 +251,15 @@ function paneReport() {
     const meta=v?outlookControls():null;
     const facts={},plan=visibleMemberPlan(facts);
     const total=memberCounts(groups,layout.scope).total;
-    return {bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
+    // Structural evidence only. Values are fixed vocabulary and small counts, never labels or IDs.
+    const shape=groups.slice(0,6).map(g=>{
+        const primary=g.parts[0],place=g.area?.matches('article,[role="article"]')?'artículo':
+            g.area?.matches('[role="listitem"]')?'elemento':g.area?'zona':'sin zona';
+        const nodes=g.parts.map(b=>quotedPart(b)?'cita':'texto').slice(0,5).join('+') || 'cerrada';
+        const other=primary && layout.scope && cardHeader(layout.scope,primary) && !cardHeader(g.area,primary);
+        return place+'('+nodes+', '+(hasHeader(g)?'cabecera dentro':other?'cabecera fuera':'sin cabecera')+')';
+    }).join(' / ');
+    return {shape,sharedHeaders:layout.sharedHeaders,bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
         sections:layout.split,inactive:mountedBodies.length-bodies.length,joined:layout.joined,quoteReason:layout.quoteReason,nativeIds:groups.filter(g=>messageItemId(g.area)).length,groups:groups.length,ownHeaders:groups.filter(hasHeader).length,withIds:groups.filter(g=>!!g.key).length,
         quoted:bodies.filter(quotedPart).length,closed:groups.filter(g=>g.trigger).length,expected:facts.expected ?? (total.size===1?[...total][0]:0),reason:facts.reason,
         scope:!!layout.scope,plan:!!plan,recipient:!!meta?.recipientMarker,

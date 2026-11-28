@@ -1,5 +1,15 @@
 # Notas de parche
 
+## 0.8.7 · 28/11/2026
+
+- El lector localiza una cabecera situada encima de la tarjeta cuando Outlook presenta en dos bloques el texto y la cita de un solo mensaje.
+- La aplicación puede leer los mensajes individuales desde el grupo vinculado a la fila mediante el control de Outlook y coteja el número de miembros.
+- Al descargar, cada adjunto se identifica por su tarjeta, su identidad o su nombre y tamaño. El menú puede reordenar las tarjetas y cambiar la presentación del tamaño.
+- Se reconoce el menú de detalles de la barra de respuesta y el campo de correo de una ficha de contacto vinculada que Outlook presenta en un componente incrustado legible.
+- El diagnóstico describe las partes del panel y los cambios de adjuntos con etiquetas y cantidades, sin contenido del buzón.
+
+[Descargas de esta versión](https://github.com/xycel95/Apps/releases/tag/correo-diario-v0.8.7)
+
 ## 0.8.6 · 28/11/2026
 
 - El PDF conserva la cita cuando Outlook anuncia un solo mensaje y la presenta en otra tarjeta con botones propios.

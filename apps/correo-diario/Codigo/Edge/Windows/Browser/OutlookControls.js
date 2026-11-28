@@ -4,7 +4,7 @@ function outlookControls() {
     const token=arg.token, mark='data-cd-disparador', old='data-cd-control-previo';
     const tagged=a=>'['+a+'="'+token+'"]';
     const actionSelector='button,a[href],[role="menuitem"],[role="button"],[role="option"],[tabindex]';
-    const nativePopup='[role="menu"],[role="listbox"],[role="dialog"],[role="tooltip"],[data-is-focus-trap-zone],[data-popper-placement],.ms-Callout,.fui-PopoverSurface';
+    const nativePopup='[role="menu"],[role="listbox"],[role="dialog"],[role="tooltip"],[data-is-focus-trap-zone],[data-popper-placement],.ms-Callout,.fui-PopoverSurface,[data-lpc-card],.ms-Layer,iframe[title],iframe[aria-label]';
     const unique=nodes=>nodes.length===1 ? nodes[0] : null;
     const outer=nodes=>nodes.filter(e=>!nodes.some(p=>p!==e && p.contains(e)));
     const trusted=e=>display(e) && !withinContent(e) && !e.closest('[data-correo-lista],nav,[role="navigation"]');
@@ -34,8 +34,8 @@ function outlookControls() {
     }
     if(operation==="file-start" || operation==="file-action") {
         const v=view();if(!v || arg.dialog && !preview) return fail("cambio-mensaje");
-        const card=attachmentCards(v)?.[arg.index];
-        if(!card || fileIdentity(card)!==arg.key || mailCard(card)) return fail("cambio-adjunto");
+        const card=resolveTile(attachmentCards(v));
+        if(!card || mailCard(card)) return fail("cambio-adjunto");
         if(operation==="file-start") {
             const direct=unique(choices(card).filter(enabled));
             if(direct) return {mode:"direct",element:direct};
@@ -71,11 +71,20 @@ function outlookControls() {
         if(operation==="details-start") {
             const v=view(); if(!v) return null;
             const tiles=attachmentCards(v) || [];
-            const actionsArea=normalCard(v.body) || v.card || v.area;
-            const choices=buttons(actionsArea).filter(b=>!tiles.some(c=>c.contains(b)) &&
-                !!(b.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) &&
-                (words(b).some(t=>/^(?:más (?:acciones|opciones)|more (?:actions|options)|otras acciones)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
-                 b.getAttribute('aria-haspopup')==='menu' && (['…','...'].includes(label(b)) || words(b).some(t=>/^(?:more|más|menú del mensaje|message menu)$/i.test(t)) || !!b.querySelector('[data-icon-name="More" i],[data-icon-name="MoreHorizontal" i]'))));
+            const actionsArea=v.headerArea || v.card || normalCard(v.body) || v.area;
+            const replyStrip=b=>{const group=b.closest('[role="toolbar"],[role="group"],header');
+                return group && !group.contains(v.body) && buttons(group).some(c=>replyAction.test(label(c)));};
+            const more=b=>words(b).some(t=>/^(?:más (?:acciones|opciones)|more (?:actions|options)|otras acciones|más comandos)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
+                (b.getAttribute('aria-haspopup')==='menu' || replyStrip(b)) && (['…','...'].includes(label(b)) ||
+                 words(b).some(t=>/^(?:more|más|menú del mensaje|message menu)$/i.test(t)) ||
+                 !!b.querySelector('[data-icon-name^="More" i],svg[class*="MoreHorizontal" i],[data-icon-name="Ellipsis" i]'));
+            const inMessage=b=>!tiles.some(c=>c.contains(b)) && !b.closest('[data-correo-lista],[role="listbox"],[role="menubar"]') && more(b) &&
+                (!!(b.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) || replyStrip(b));
+            let choices=buttons(actionsArea).filter(inMessage);
+            if(!choices.length && !paneMember && readingLayout().groups.length===1) {
+                const scope=readingLayout().scope;
+                if(scope) choices=buttons(scope).filter(b=>inMessage(b) && replyStrip(b));
+            }
             const button=unique(choices);if(!button) return null;
             for(const e of all(document,nativePopup+',[role="menuitem"],[role="region"][aria-label],[role="region"][aria-labelledby],[aria-modal="true"]').filter(trusted)) e.setAttribute(old,token);
             button.setAttribute(mark,token);return button;
@@ -103,40 +112,68 @@ function outlookControls() {
         return null;
     }
     const email=txt=>[...new Set((txt||'').match(/[A-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Z0-9-]+(?:\.[A-Z0-9-]+)+/ig)||[])];
-    if(operation==="sender-value" || operation==="sender-close") {
+    if(operation==="sender-value" || operation==="sender-close" || operation==="sender-probe") {
         const trigger=document.querySelector(tagged(mark));if(!trigger) return null;
-        const name=lower(arg.person);
-        const popups=all(document,nativePopup).filter(p=>trusted(p) && p.getAttribute(old)!==token && !p.contains(trigger) &&
-            (linked(trigger,p) || name && (lower(p.innerText).includes(name) || lower(accessibleName(p)).includes(name)) ||
-            trigger.id && (p.getAttribute('aria-labelledby')||'').split(/\s+/).includes(trigger.id)));
-        const p=unique(popups.filter(el=>!popups.some(child=>child!==el && el.contains(child))));
-        if(!p) return null;
+        const person=lower(arg.person), identity=p=>[accessibleName(p),p.title,...all(p,'h1,h2,h3,[role="heading"]').filter(trusted).map(e=>e.innerText)]
+            .some(t=>person && lower(t).includes(person));
+        const outsideMail=p=>!p.matches('body,html,main,[role="main"]') && !bodies.some(b=>p.contains(b)) && !p.querySelector('[data-correo-lista],nav,[role="tree"]');
+        const related=['aria-controls','aria-owns','aria-describedby'].flatMap(k=>(trigger.getAttribute(k)||'').split(/\s+/))
+            .map(id=>id && document.getElementById(id)).filter(p=>p && trusted(p) && outsideMail(p) && p!==trigger && !p.contains(trigger));
+        const frameLabel=p=>/(?:ficha|tarjeta) (?:de |del )?(?:perfil|contacto)|(?:profile|contact|persona) card/i.test([accessibleName(p),p.title].join(' '));
+        const fresh=all(document,nativePopup).filter(p=>trusted(p) && outsideMail(p) && p.getAttribute(old)!==token && !p.contains(trigger) &&
+            (linked(trigger,p) || identity(p) || trigger.id && (p.getAttribute('aria-labelledby')||'').split(/\s+/).includes(trigger.id)));
+        const outermost=outer(related.length?related:fresh);
+        const p=unique(outermost);
+        if(!p) return operation==="sender-probe"?{card:false,frames:0,readable:0,shadows:0,fields:0}:null;
         if(operation==="sender-close") return named(buttons(p),/^(?:cerrar(?: tarjeta(?: de perfil)?)?|close(?: profile card)?)$/i);
-        // An associated person's card may also list colleagues. Prefer its explicit mail field.
-        const contactField=/^(?:dirección de (?:correo(?: electrónico)?|email)|correo(?: electrónico)?|e-?mail(?: address)?)[\s:·]/i;
-        const primary=all(p,'[aria-label],[title],dt,th,label').filter(trusted);
-        const own=new Set();
-        for(const field of primary) {
-            if(field.closest('[role="listitem"],[data-app-section="RelatedPeople" i]')) continue;
-            const names=[accessibleName(field),field.title,field.matches('dt,th,label')?clean(field.innerText):''];
-            for(const description of names.filter(Boolean)) {
-                if(!contactField.test(description+' ')) continue;
-                const values=email(description);
-                if(!values.length) {
-                    const value=field.matches('dt,th,label')?field.nextElementSibling:field;
-                    if(value && trusted(value)) values.push(...email([value.innerText,value.title,value.getAttribute('href')?.split('?')[0]].join(' ')));
-                }
-                for(const a of values) own.add(a.toLowerCase());
+        const roots=[p],frames=[p,...all(p,'iframe')].filter(e=>e.matches('iframe') && trusted(e) && frameLabel(e));
+        let readable=0,shadows=0;
+        // Read only the rendered, associated card. A separate origin stays under Edge's normal origin policy.
+        for(const frame of frames) {
+            let doc;try {doc=frame.contentDocument;} catch {continue;}
+            if(doc?.body) {roots.push(doc.body);readable++;}
+        }
+        const visible=e=>{
+            if(!e.getClientRects().length || e.closest('[hidden],[inert],[aria-hidden="true"]')) return false;
+            if(e.ownerDocument===document && withinContent(e)) return false;
+            return e.ownerDocument.defaultView?.getComputedStyle(e).visibility!=='hidden';
+        };
+        for(let i=0;i<roots.length && roots.length<10;i++) {
+            const host=roots[i];
+            for(const e of [host,...all(host,'*')]) if(e.nodeType===1 && e.shadowRoot && visible(e) && !roots.includes(e.shadowRoot) && roots.length<10) {
+                roots.push(e.shadowRoot);shadows++;
             }
         }
+        const els=selector=>[...new Set(roots.flatMap(r=>all(r,selector)))].filter(visible);
+        const own=new Set(),contactField=/^(?:(?:copiar|copy) (?:la |the )?)?(?:(?:dirección de )?correo(?: electrónico)?|e-?mail(?: address)?)(?:\s*(?:[:·]|$)|\s+(?=[^\s]+@))/i;
+        const relatedPeople=e=>e.closest('[data-app-section="RelatedPeople" i],[data-app-section="Manager" i],[aria-label="Organization" i],[aria-label="Organización" i]');
+        const add=(set,values)=>{for(const v of values) for(const address of email(v)) set.add(address.toLowerCase());};
+        let fieldCount=0;
+        for(const field of els('[aria-label],[title],dt,th,label,span,div')) {
+            if(relatedPeople(field)) continue;
+            const descriptions=[accessibleName(field),field.title,!field.childElementCount?clean(field.innerText):''].filter(Boolean);
+            const labels=descriptions.filter(t=>contactField.test(t));
+            if(!labels.length) continue;
+            fieldCount++;add(own,labels);
+            if(labels.some(t=>email(t).length)) continue;
+            const candidates=[field,field.nextElementSibling];
+            if(!field.nextElementSibling && field.parentElement?.childElementCount===1) candidates.push(field.parentElement.nextElementSibling);
+            for(const value of candidates) if(value && value!==p && roots.some(r=>r.contains(value)) && visible(value) && !relatedPeople(value)) {
+                const text=clean(value.innerText);
+                if(text.length>230) continue;
+                add(own,[text,value.title,value.getAttribute('aria-label'),value.getAttribute('href')?.split('?')[0]]);
+            }
+        }
+        if(operation==="sender-probe") return {card:true,frames:frames.length,readable,shadows,fields:fieldCount};
         if(own.size) return own.size===1?[...own][0]:null;
-        const candidates=all(p,'a[href^="mailto:" i],[aria-label],[title]').filter(trusted);
-        const addrs=new Set(candidates.flatMap(a=>email([a.getAttribute('href')?.split('?')[0],accessibleName(a),a.title].join(' '))).map(a=>a.toLowerCase()));
-        if(!addrs.size) for(const a of email(p.innerText)) addrs.add(a.toLowerCase());
-        return addrs.size===1 ? [...addrs][0] : null;
+        const addrs=new Set();
+        for(const e of els('a[href^="mailto:" i],[aria-label],[title]')) if(!relatedPeople(e))
+            add(addrs,[e.getAttribute('href')?.split('?')[0],e.getAttribute('aria-label'),e.title]);
+        if(!addrs.size) for(const r of roots) add(addrs,[r.innerText]);
+        return addrs.size===1?[...addrs][0]:null;
     }
     const v=view();if(!v) return null;
-    const area=normalCard(v.body) || v.card || v.area;
+    const area=v.headerArea || normalCard(v.body) || v.card || v.area;
     const tiles=attachmentCards(v) || [];
     const before=e=>trusted(e) && !e.contains(v.body) && !!(e.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) &&
         !tiles.some(c=>c.contains(e)) && !e.closest('[role="toolbar"],[role="listbox"],[role="menu"]');
