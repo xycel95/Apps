@@ -6,6 +6,8 @@ El lector asocia una cabecera externa con el primer cuerpo cuando Outlook garant
 
 La muestra MailboxLayout contiene tres respuestas con citas, una conversación de tres miembros, dos adjuntos que intercambian su posición y una ficha de contacto incrustada. La lectura de la versión 0.8.6 sobre esos datos ficticios dio los cuatro motivos del diagnóstico y verificó cero de seis filas. La prueba separada de casos ambiguos comprueba que la aplicación evita crear carpetas incompletas.
 
+Las cinco descargas públicas de 0.8.7 se verificaron por tamaño y SHA-256. En Windows pasaron 65 pruebas de archivo y 140 de escritorio. En una comparación con el lector nativo de 0.8.6, la misma muestra pasó de cero a ocho mensajes de seis filas, con sus cuatro adjuntos. Se conserva la distinción entre comprobación con muestras y validación en un buzón real.
+
 ## 0.8.6
 
 El lector comprueba qué panel de correo identifica Outlook como activo. Para unir una cita con acciones propias verifica la cabecera original, el recuento de la conversación o el contenedor de mensaje común, y descarta indicios de otro remitente, mensaje o adjunto. Las partes de un cuerpo pueden compartir un contenedor propio verificable. Las identidades que se contradicen y las conversaciones que anuncian miembros sin mostrar continúan pendientes.

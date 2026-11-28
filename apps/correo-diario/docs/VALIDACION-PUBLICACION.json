@@ -1,46 +1,46 @@
 {
-  "release_tag": "correo-diario-v0.8.6",
-  "release_url": "https://github.com/xycel95/Apps/releases/tag/correo-diario-v0.8.6",
-  "source_commit": "159f81d4b6e4ff5e9748e3b1ee2eb0d77bfa5c95",
+  "release_tag": "correo-diario-v0.8.7",
+  "release_url": "https://github.com/xycel95/Apps/releases/tag/correo-diario-v0.8.7",
+  "source_commit": "8742b1059786f6eb1e39966dd8ba0b7a6b8d6d12",
   "published_downloads_verified": true,
   "files": [
     {
       "filename": "CorreoDiario-Edge.exe",
-      "size_bytes": 86099687,
-      "sha256": "f1c132de934bc3c546603406c7424b1aae8375e680c44ab42cf019be20db9856",
-      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.6/CorreoDiario-Edge.exe",
+      "size_bytes": 86104348,
+      "sha256": "39a8c1ccab510a91a9f2c6ea2f09090d77074acd772816b701292e50b4c05996",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.7/CorreoDiario-Edge.exe",
       "public_download_verified": true,
       "github_asset_digest_verified": true
     },
     {
-      "filename": "CorreoDiario_Edge_0.8.6.zip",
-      "size_bytes": 81898321,
-      "sha256": "489634bbe30dca6090c3d3edd61bfe7c63ed731ca2e3d0b8a7868e9c2215ef6d",
-      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.6/CorreoDiario_Edge_0.8.6.zip",
+      "filename": "CorreoDiario_Edge_0.8.7.zip",
+      "size_bytes": 81911978,
+      "sha256": "a1038b0aab0be08a3c8800a99d7bc466aa605b8f0f6d8a70c6f6cac840ffe8f0",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.7/CorreoDiario_Edge_0.8.7.zip",
       "public_download_verified": true,
       "github_asset_digest_verified": true
     },
     {
-      "filename": "CorreoDiario_Edge_0.8.6_fuentes.zip",
-      "size_bytes": 1662400,
-      "sha256": "13c9124e3c0c00392673ccf359b2263498a1d064e11721d896e4ee88ddff2357",
-      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.6/CorreoDiario_Edge_0.8.6_fuentes.zip",
+      "filename": "CorreoDiario_Edge_0.8.7_fuentes.zip",
+      "size_bytes": 1669384,
+      "sha256": "d107b147e9cede44e1647a4d52548ab0252c330e8be712023cd5da170837ffd3",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.7/CorreoDiario_Edge_0.8.7_fuentes.zip",
       "public_download_verified": true,
       "github_asset_digest_verified": true
     },
     {
       "filename": "SHA256SUMS.txt",
       "size_bytes": 374,
-      "sha256": "8e158049594dd9323238a4708b20438c2d6fe63b207cb25b4e85d79a3b3b28fe",
-      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.6/SHA256SUMS.txt",
+      "sha256": "f95d3db1a3f74de7779317705d9d2501419a20d13d4a7890cffc978e5e335bb8",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.7/SHA256SUMS.txt",
       "public_download_verified": true,
       "github_asset_digest_verified": true
     },
     {
       "filename": "VALIDACION-WINDOWS.json",
-      "size_bytes": 2940,
-      "sha256": "a826f960274d6a1c0df8ab20dc1bcca4636cd21c228d330916f729c98ee3cffb",
-      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.6/VALIDACION-WINDOWS.json",
+      "size_bytes": 3298,
+      "sha256": "53a3b762c33fae0cd9cd527061fdeb1ea93364c4cd7e671f228f7e9394f6e1b8",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.7/VALIDACION-WINDOWS.json",
       "public_download_verified": true,
       "github_asset_digest_verified": true
     }
