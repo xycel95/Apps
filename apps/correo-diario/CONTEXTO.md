@@ -6,6 +6,8 @@ CorreoDiario abre el menú del mensaje y su submenú **Ver** en la ventana de ex
 
 **Copiar diagnóstico** incluye un esquema de los controles y la fase alcanzada al consultar los detalles. El esquema usa etiquetas fijas y omite asuntos, direcciones y contenido.
 
+Las cinco descargas públicas de 0.8.8 se verificaron por tamaño y SHA-256. En Windows pasaron 65 pruebas de archivo y 157 de escritorio. En una comparación con el lector nativo de 0.8.7, la misma muestra pasó de cero a ocho mensajes de seis filas, con sus cuatro adjuntos. Se conserva la distinción entre comprobación con muestras y validación en un buzón real.
+
 ## 0.8.7
 
 El lector asocia una cabecera externa con el primer cuerpo cuando Outlook garantiza que el panel contiene un solo mensaje y una cita contigua. Las identidades incompatibles, los remitentes sin verificar y los hilos incompletos siguen pendientes. El grupo de miembros puede estar ligado a la fila por su nombre accesible. Las tarjetas de adjuntos se vinculan durante la lectura, su orden puede variar y se comprueban el nombre, la identidad y el tamaño antes de publicar.
