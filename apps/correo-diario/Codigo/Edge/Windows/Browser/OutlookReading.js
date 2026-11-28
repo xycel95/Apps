@@ -205,7 +205,7 @@ function readingLayout() {
         const g=groups[0];g.headerArea=singleHeaderArea(g.parts[0],g.parts,scope);
         if(g.headerArea) sharedHeaders++;
     }
-    layoutCache={groups,scope,joined,quoteReason,split,sharedHeaders};
+    layoutCache={groups,scope,joined,quoteReason,split,sharedHeaders,announced:totals};
     return layoutCache;
 }
 function selectedCard() {
@@ -250,7 +250,7 @@ function paneReport() {
     const v=choice?.parts.length && !choice.ambiguous?cardView(choice):null;
     const meta=v?outlookControls():null;
     const facts={},plan=visibleMemberPlan(facts);
-    const total=memberCounts(groups,layout.scope).total;
+    const total=new Set([...layout.announced,...memberCounts(groups,layout.scope).total]);
     // Structural evidence only. Values are fixed vocabulary and small counts, never labels or IDs.
     const shape=groups.slice(0,6).map(g=>{
         const primary=g.parts[0],place=g.area?.matches('article,[role="article"]')?'artículo':

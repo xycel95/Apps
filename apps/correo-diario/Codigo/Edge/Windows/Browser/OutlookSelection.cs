@@ -446,8 +446,13 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                                 }
                                 catch(WebExportException error) when(error.Code=="hilo-sin-desglose")
                                 {
-                                    var groupProbe=await Run("rows-group-probe",new {token,row.Key},ct);
-                                    log.Event("Desglose de la fila",$"control {groupProbe.GetProperty("control")} · desplegado {groupProbe.GetProperty("expanded")} · anunciados {groupProbe.GetProperty("announced")} · miembros visibles {groupProbe.GetProperty("visible")} · identificados {groupProbe.GetProperty("keys")}");
+                                    try
+                                    {
+                                        var groupProbe=await Run("rows-group-probe",new {token,row.Key},ct);
+                                        log.Event("Desglose de la fila",$"control {groupProbe.GetProperty("control")} · desplegado {groupProbe.GetProperty("expanded")} · anunciados {groupProbe.GetProperty("announced")} · miembros visibles {groupProbe.GetProperty("visible")} · identificados {groupProbe.GetProperty("keys")}");
+                                    }
+                                    catch(Exception) when(!ct.IsCancellationRequested && !edge.Invalid)
+                                    { log.Event("Desglose de la fila","medición no disponible"); }
                                     await CloseOwnGroup(token,ct);
                                 }
                             }

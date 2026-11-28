@@ -156,6 +156,8 @@ function outlookControls() {
             if(!labels.length) continue;
             fieldCount++;add(own,labels);
             if(labels.some(t=>email(t).length)) continue;
+            const direct=field.getAttribute('href');
+            if(direct && /^mailto:/i.test(direct)) {add(own,[direct.split('?')[0]]);continue;}
             const candidates=[field,field.nextElementSibling];
             if(!field.nextElementSibling && field.parentElement?.childElementCount===1) candidates.push(field.parentElement.nextElementSibling);
             for(const value of candidates) if(value && value!==p && roots.some(r=>r.contains(value)) && visible(value) && !relatedPeople(value)) {
