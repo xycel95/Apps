@@ -20,6 +20,8 @@ internal sealed partial class OutlookSelection
 
     private async Task<string> FolderName(string title,DiagnosticLog log,CancellationToken ct)
     {
+        if(nativeProof is { } proof && title==proof.Title && (await Run("proof-bound",new {},ct)).GetBoolean())
+            return MessageFolders.Name(proof.LocalTime,proof.Sender,title);
         var token=Guid.NewGuid().ToString("N");
         var meta=await Run("metadata",new {token},ct);
         if(meta.ValueKind!=JsonValueKind.Object) throw Fault("cabecera-nombre");
@@ -36,6 +38,8 @@ internal sealed partial class OutlookSelection
             // Finish each menu in its own operation, even if its header lacks an RFC Date.
             var result=await MessageDetails(ct,token,trigger);
             header=true;
+            if(result.ValueKind==JsonValueKind.Object && result.GetProperty("subject").GetString() is {Length:>0} rawSubject &&
+                !SameSubject(rawSubject,title)) throw Fault("cambio-mensaje");
             if(result.ValueKind==JsonValueKind.Object && MimeKit.MailboxAddress.TryParse(result.GetProperty("sender").GetString(),out var mailbox))
             {
                 sender=mailbox.Address;
@@ -86,6 +90,8 @@ internal sealed partial class OutlookSelection
         var details=header?default:await MessageDetails(ct,Guid.NewGuid().ToString("N"));
         if(details.ValueKind==JsonValueKind.Object)
         {
+            if(details.GetProperty("subject").GetString() is {Length:>0} rawSubject &&
+                !SameSubject(rawSubject,title)) throw Fault("cambio-mensaje");
             if(!MimeKit.MailboxAddress.TryParse(details.GetProperty("sender").GetString(),out var address) ||
                 sender.Length>0 && !sender.Equals(address.Address,StringComparison.OrdinalIgnoreCase))
                 throw Fault("direccion-del-remitente");
@@ -95,6 +101,43 @@ internal sealed partial class OutlookSelection
         }
         log.Event("Identificar remitente y fecha",$"intentos · detalles {(header?"sí":"no")} · ficha {(profile?"sí":"no")} · cabecera desplegada {(disclosure?"sí":"no")} · fechas distintas {times.Length}");
         throw Fault(times.Length==1?"direccion-del-remitente":"fecha-del-correo");
+    }
+
+    private static string DecodeField(string value) => MimeKit.Utils.Rfc2047.DecodeText(System.Text.Encoding.UTF8.GetBytes(value));
+    private static bool SameSubject(string field,string title)
+    {
+        string Clean(string text)=>Regex.Replace(Regex.Replace(text,@"[\u200e\u200f\u202a-\u202e]",""),@"\s+"," ").Trim();
+        return string.Equals(Clean(DecodeField(field)),Clean(title),StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task<bool> BindOfficialHeader(string token,WebRow row,string? before,CancellationToken ct)
+    {
+        var proof=Guid.NewGuid().ToString("N");
+        var candidate=await Run("rows-native-begin",new {token,row.Key,row.ParentKey,before,proof},ct);
+        if(candidate.ValueKind!=JsonValueKind.String) return false;
+        string title=candidate.GetString()!;
+        try
+        {
+            var header=await MessageDetails(ct,proof,proof:proof);
+            if(header.ValueKind!=JsonValueKind.Object ||
+                !SameSubject(header.GetProperty("subject").GetString()!,title) ||
+                !MimeKit.MailboxAddress.TryParse(header.GetProperty("sender").GetString(),out var from) ||
+                !MimeKit.Utils.DateUtils.TryParse(header.GetProperty("date").GetString(),out var date) || !from.Address.Contains('@')) return false;
+            var local=TimeZoneInfo.ConvertTime(date,MailReader.Madrid).DateTime;
+            nativeProof=new(proof,title,from.Address,local.ToString("dd/MM/yyyy HH:mm",Spanish),
+                DecodeField(header.GetProperty("to").GetString()!),DecodeField(header.GetProperty("cc").GetString()!),local);
+            if((await Run("proof-bound",new {},ct)).GetBoolean()) return true;
+            nativeProof=null;
+            return false;
+        }
+        finally
+        {
+            if(nativeProof==null && !edge.Invalid)
+            {
+                using var clear=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                await Run("proof-clear",new {proof},clear.Token);
+            }
+        }
     }
 
     private static string ElementId(JsonElement el)=>el.GetProperty("element-6066-11e4-a52e-4f735466cecf").GetString()!;
@@ -107,11 +150,16 @@ internal sealed partial class OutlookSelection
         await Run("control-clear",args,cleanup.Token);
     }
 
-    private async Task<JsonElement> MessageDetails(CancellationToken ct,string token,JsonElement trigger=default)
+    private async Task<JsonElement> MessageDetails(CancellationToken ct,string token,JsonElement trigger=default,string? proof=null)
     {
-        var args=new {token};
+        var args=new {token,proof};
         if(trigger.ValueKind!=JsonValueKind.Object) trigger=await Run("details-start",args,ct);
-        if(trigger.ValueKind!=JsonValueKind.Object) return default;
+        if(trigger.ValueKind!=JsonValueKind.Object)
+        {
+            batchLog?.Event("Detalles del mensaje","menú del mensaje sin identificar");
+            return default;
+        }
+        string stage="menú del mensaje";
         try
         {
             await edge.Click(ElementId(trigger),ct);
@@ -123,17 +171,31 @@ internal sealed partial class OutlookSelection
                     return v.ValueKind==JsonValueKind.Object?v.GetRawText():null;
                 },"cabecera-nombre",2,ct);
                 var action=JsonSerializer.Deserialize<JsonElement>(item);
-                await edge.Click(ElementId(action.GetProperty("element")),ct);
-                if(action.GetProperty("kind").GetString()=="details") break;
+                var element=ElementId(action.GetProperty("element"));
+                if(action.GetProperty("kind").GetString()=="details")
+                {
+                    await edge.Click(element,ct);stage="ventana de detalles";break;
+                }
+                stage="submenú Ver";
+                // Some Fluent menus open on pointer entry and close again when clicked.
+                await edge.Hover(element,ct);
+                bool shown=false;
+                for(int probeDelay=0;probeDelay<4 && !shown;probeDelay++)
+                {
+                    await Task.Delay(120,ct);
+                    shown=(await Run("details-action",new {token,submenu=true},ct)).ValueKind==JsonValueKind.Object;
+                }
+                if(!shown) await edge.Click(element,ct);
             }
             string data=await Wait(async ()=>
             {
                 var m=await Run("details-values",args,ct);
                 return m.ValueKind==JsonValueKind.Object?m.GetRawText():null;
             },"cabecera-nombre",3,ct);
+            batchLog?.Event("Detalles del mensaje","cabecera oficial leída");
             return JsonSerializer.Deserialize<JsonElement>(data);
         }
-        catch(WebExportException e) when(e.Code=="cabecera-nombre") { return default; }
+        catch(WebExportException e) when(e.Code=="cabecera-nombre") { batchLog?.Event("Detalles del mensaje","se detuvo en "+stage);return default; }
         finally { await CloseDisclosure("details-close",args); }
     }
 }

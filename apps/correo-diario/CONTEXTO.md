@@ -1,5 +1,11 @@
 # Continuar CorreoDiario
 
+## 0.8.8
+
+CorreoDiario abre el menú del mensaje y su submenú **Ver** en la ventana de exportación. Cuando Outlook anuncia un solo mensaje y divide su contenido entre el texto principal y una cita, el programa comprueba el asunto de los detalles oficiales, la fila seleccionada y ambos cuerpos antes de crear la carpeta. El remitente y la fecha proceden de la cabecera del correo. Una conversación desplegada puede mostrar sus mensajes como controles individuales y anunciar el total junto al asunto del panel.
+
+**Copiar diagnóstico** incluye un esquema de los controles y la fase alcanzada al consultar los detalles. El esquema usa etiquetas fijas y omite asuntos, direcciones y contenido.
+
 ## 0.8.7
 
 El lector asocia una cabecera externa con el primer cuerpo cuando Outlook garantiza que el panel contiene un solo mensaje y una cita contigua. Las identidades incompatibles, los remitentes sin verificar y los hilos incompletos siguen pendientes. El grupo de miembros puede estar ligado a la fila por su nombre accesible. Las tarjetas de adjuntos se vinculan durante la lectura, su orden puede variar y se comprueban el nombre, la identidad y el tamaño antes de publicar.

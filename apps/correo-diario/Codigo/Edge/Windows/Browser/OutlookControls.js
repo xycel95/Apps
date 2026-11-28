@@ -68,46 +68,79 @@ function outlookControls() {
     }
     if(operation.startsWith("details-")) {
         const detailName=/^(?:(?:(?:ver|mostrar)(?: los)? )?detalles (?:del? (?:mensaje|correo(?: electrónico)?))|(?:(?:view|show) (?:the )?)?message details|encabezados (?:de internet|del mensaje)|internet headers)$/i;
+        const readScope=readingLayout().scope;
+        const ownPopup=(e,trigger)=>{
+            if(!trusted(e) || e.getAttribute(old)===token) return false;
+            const menu=e.closest('[role="menu"],.ms-Callout,.fui-MenuPopover,.fui-MenuList,[data-popper-placement]');
+            return menu ? menu.getAttribute(old)!==token : linked(trigger,e) || e.matches('[role="menuitem"]') && !e.closest(tagged(old));
+        };
+        const detailPanel=()=>{
+            const selectors='[role="dialog"],[role="alertdialog"],dialog[open],[aria-modal="true"],[role="region"][aria-label],[role="region"][aria-labelledby],.ms-Dialog-main,.fui-DialogSurface';
+            const matching=all(document,selectors).filter(p=>trusted(p) && p.getAttribute(old)!==token &&
+                (detailName.test(accessibleName(p)) || all(p,'h1,h2,h3,[role="heading"],[data-automation-id="dialogTitle"]').some(e=>display(e) && detailName.test(clean(e.innerText)))));
+            return unique(matching.filter(p=>!matching.some(child=>child!==p && p.contains(child))));
+        };
         if(operation==="details-start") {
-            const v=view(); if(!v) return null;
-            const tiles=attachmentCards(v) || [];
-            const actionsArea=v.headerArea || v.card || normalCard(v.body) || v.area;
-            const replyStrip=b=>{const group=b.closest('[role="toolbar"],[role="group"],header');
-                return group && !group.contains(v.body) && buttons(group).some(c=>replyAction.test(label(c)));};
-            const more=b=>words(b).some(t=>/^(?:más (?:acciones|opciones)|more (?:actions|options)|otras acciones|más comandos)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
-                (b.getAttribute('aria-haspopup')==='menu' || replyStrip(b)) && (['…','...'].includes(label(b)) ||
-                 words(b).some(t=>/^(?:more|más|menú del mensaje|message menu)$/i.test(t)) ||
-                 !!b.querySelector('[data-icon-name^="More" i],svg[class*="MoreHorizontal" i],[data-icon-name="Ellipsis" i]'));
-            const inMessage=b=>!tiles.some(c=>c.contains(b)) && !b.closest('[data-correo-lista],[role="listbox"],[role="menubar"]') && more(b) &&
-                (!!(b.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) || replyStrip(b));
-            let choices=buttons(actionsArea).filter(inMessage);
-            if(!choices.length && !paneMember && readingLayout().groups.length===1) {
-                const scope=readingLayout().scope;
-                if(scope) choices=buttons(scope).filter(b=>inMessage(b) && replyStrip(b));
-            }
-            const button=unique(choices);if(!button) return null;
-            for(const e of all(document,nativePopup+',[role="menuitem"],[role="region"][aria-label],[role="region"][aria-labelledby],[aria-modal="true"]').filter(trusted)) e.setAttribute(old,token);
+            const v=view(), layout=readingLayout();
+            // A quoted body may be a sibling of the main body. Its own toolbar is never used.
+            const proof=arg.proof && nativeHeaderCandidate(layout, arg.proof);
+            const scope=proof?.scope || v?.headerArea || v?.card || (v && normalCard(v.body)) || v?.area;
+            if(!scope) return null;
+            const tiles=v?attachmentCards(v)||[]:[];
+            const blocked=b=>b.closest('[data-correo-lista],[role="listbox"],[role="menubar"],[data-attachment-id],[data-attachmentid]') ||
+                tiles.some(tile=>tile.contains(b));
+            const more=b=>words(b).some(t=>/^(?:más (?:acciones|opciones|comandos)|more (?:actions|options)|otras acciones|menú del mensaje|message menu)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
+                ['…','...','más','more'].includes(lower(label(b))) ||
+                /^(?:más opciones del mensaje|más acciones del mensaje|message (?:actions|options))$/i.test(clean(b.getAttribute('aria-describedby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' '))) ||
+                /^(?:MoreHorizontal|MoreOptions|MoreActions|Ellipsis)/i.test(b.getAttribute('data-automation-id')||'') ||
+                !!b.querySelector('[data-icon-name^="More" i],svg[class*="MoreHorizontal" i],[data-icon-name="Ellipsis" i],[data-icon-name="MoreVertical" i]');
+            // Outlook's reply strip can be a set of plain divs. Use the nearest strip with
+            // both Reply and Forward. Ignore similarly named controls in the outer ribbon or the message.
+            const contextual=root=>{
+                const bs=buttons(root), candidates=bs.filter(b=>!blocked(b) && more(b));
+                return candidates.filter(b=>{
+                    for(let a=b.parentElement;a && root.contains(a);a=a.parentElement) {
+                        if(bodies.some(body=>a.contains(body)) || a.querySelector('[data-correo-lista],nav,[role="menubar"]')) break;
+                        const names=bs.filter(x=>a.contains(x)).map(label);
+                        if(names.some(t=>/^(?:responder|reply)(?:$|\s*\()/i.test(t)) && names.some(t=>/^(?:reenviar|forward)(?:$|\s*\()/i.test(t))) return true;
+                    }
+                    return false;
+                });
+            };
+            let candidates=contextual(scope);
+            const allowPane=readScope && !paneMember && (proof || layout.groups.length===1) && readScope!==scope;
+            if(!candidates.length && allowPane) candidates=contextual(readScope);
+            // Existing Outlook layouts put a named message menu before the body even without reply buttons.
+            if(!candidates.length && v && !proof) candidates=buttons(scope).filter(b=>!blocked(b) && more(b) &&
+                (!!(b.compareDocumentPosition(v.body)&Node.DOCUMENT_POSITION_FOLLOWING) || b.closest('[role="toolbar"],[role="group"],header') &&
+                buttons(b.closest('[role="toolbar"],[role="group"],header')).some(c=>replyAction.test(label(c)))));
+            const button=unique(candidates);
+            if(!button) return null;
+            for(const e of all(document,nativePopup+',.fui-MenuPopover,[role="menuitem"],[role="region"][aria-label],[role="region"][aria-labelledby],[aria-modal="true"],dialog[open]').filter(trusted)) e.setAttribute(old,token);
             button.setAttribute(mark,token);return button;
         }
         if(operation==="details-action") {
             const trigger=document.querySelector(tagged(mark)); if(!trigger) return null;
-            const items=outer(all(document,actionSelector).filter(e=>trusted(e) && enabled(e) && e.getAttribute(old)!==token &&
-                (e.closest('[role="menu"],[role="menuitem"],.ms-Callout,[data-popper-placement]') || linked(trigger,e)) &&
-                (words(e).some(t=>detailName.test(t)) || !arg.submenu && words(e).some(t=>/^(?:ver|vista|view)$/i.test(t)))));
-            const direct=unique(items.filter(e=>words(e).some(t=>detailName.test(t))));
+            const isView=e=>words(e).some(t=>/^(?:ver|vista|view)$/i.test(t));
+            const isDetails=e=>words(e).some(t=>detailName.test(t));
+            const items=outer(all(document,actionSelector).filter(e=>ownPopup(e,trigger) && enabled(e) && (isDetails(e) || !arg.submenu && isView(e))));
+            const direct=unique(items.filter(isDetails));
             if(direct) return {kind:"details",element:direct};
-            return items.length===1?{kind:"submenu",element:items[0]}:null;
+            return items.length===1 && isView(items[0])?{kind:"submenu",element:items[0]}:null;
         }
-        const panel=unique(all(document,'[role="dialog"],[role="alertdialog"],[aria-modal="true"],[role="region"][aria-label],[role="region"][aria-labelledby]').filter(p=>trusted(p) && p.getAttribute(old)!==token &&
-            (detailName.test(accessibleName(p)) || all(p,'h1,h2,h3,[role="heading"]').some(e=>display(e) && detailName.test(clean(e.innerText))))));
-        if(!panel) return null;
+        const panel=detailPanel();if(!panel) return null;
         if(operation==="details-close") return named(buttons(panel),/^(?:cerrar|aceptar|close|ok)$/i);
         const blocks=all(panel,'textarea,pre,[role="textbox"]').filter(display).map(e=>e.value || e.innerText);
         if(!blocks.length) blocks.push(panel.innerText);
         for(const block of blocks) {
             const fields=String(block).replace(/\r\n?/g,'\n').replace(/\n[ \t]+/g,' ');
-            const from=[...fields.matchAll(/^(?:From|De):[ \t]*(.+)$/gmi)],date=[...fields.matchAll(/^(?:Date|Fecha):[ \t]*(.+)$/gmi)];
-            if(from.length===1 && date.length<=1) return {sender:clean(from[0][1]),date:clean(date[0]?.[1])};
+            function field(re) {
+                const hits=[...fields.matchAll(re)];return hits.length===1?clean(hits[0][1]):hits.length===0?'':null;
+            }
+            // Return only these displayed header fields. Received, routing and authentication data stay in the dialog.
+            const sender=field(/^(?:From|De):[ \t]*(.+)$/gmi),date=field(/^(?:Date|Fecha):[ \t]*(.+)$/gmi);
+            const subject=field(/^(?:Subject|Asunto):[ \t]*(.*)$/gmi),to=field(/^(?:To|Para):[ \t]*(.+)$/gmi),cc=field(/^Cc:[ \t]*(.+)$/gmi);
+            if(sender && date!==null && subject!==null) return {sender,date,subject,to:to||'',cc:cc||''};
         }
         return null;
     }

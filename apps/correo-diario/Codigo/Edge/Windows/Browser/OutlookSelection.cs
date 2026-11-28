@@ -24,6 +24,9 @@ internal sealed partial class OutlookSelection(EdgeSession session)
     private int expectedDraft;
     private string? paneMember;
     private string? fileToken;
+    private sealed record OfficialHeader(string Token,string Title,string Sender,string DateText,string To,string Cc,DateTime LocalTime);
+    private OfficialHeader? nativeProof;
+    private DiagnosticLog? batchLog;
     private string origin = "";
 
     private static string LoadScript(string name)
@@ -73,7 +76,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
 
     private async Task<JsonElement> Run(string operation, object args, CancellationToken ct)
     {
-        var result = await edge.Evaluate(Page, [origin, operation, args, (object?)activeRow ?? new {}, (object?)paneMember ?? "",fileToken ?? ""], ct);
+        var result = await edge.Evaluate(Page, [origin, operation, args, (object?)activeRow ?? new {}, (object?)paneMember ?? "",fileToken ?? "",(object?)nativeProof ?? false], ct);
         if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("error", out var code)) throw Fault(code.GetString()!);
         return result;
     }
@@ -101,7 +104,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                 " · cabeceras externas "+N("sharedHeaders")+" · disposición "+p.GetProperty("shape").GetString()+
                 " · panel delimitado "+B("scope")+" · desglose "+p.GetProperty("reason").GetString()+
                 " · marca Para "+B("recipient")+" · campos De "+N("nativeSenders")+" · controles de remitente "+N("senderControls")+
-                " · dirección visible "+B("address")+" · fecha visible "+B("date"));
+                " · dirección visible "+B("address")+" · fecha visible "+B("date")+" · árbol de controles "+p.GetProperty("structure").GetString());
         }
         catch(Exception) when(!ct.IsCancellationRequested) { log.Event(current?"Panel abierto ahora":"Estructura del panel","medición no disponible"); }
     }
@@ -387,6 +390,8 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         var probe=Path.Combine(destination,".CorreoDiario-"+runId+".tmp");
         using(var file=new FileStream(probe,FileMode.CreateNew,FileAccess.Write,FileShare.None,1,FileOptions.DeleteOnClose)) { }
         activeRow=null;
+        nativeProof=null;
+        batchLog=log;
         paneMember=null;
         expandedByUs=null;
         selectionUntouched=true;
@@ -449,7 +454,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                                     try
                                     {
                                         var groupProbe=await Run("rows-group-probe",new {token,row.Key},ct);
-                                        log.Event("Desglose de la fila",$"control {groupProbe.GetProperty("control")} · desplegado {groupProbe.GetProperty("expanded")} · anunciados {groupProbe.GetProperty("announced")} · miembros visibles {groupProbe.GetProperty("visible")} · identificados {groupProbe.GetProperty("keys")}");
+                                        log.Event("Desglose de la fila",$"control {groupProbe.GetProperty("control")} · desplegado {groupProbe.GetProperty("expanded")} · anunciados {groupProbe.GetProperty("announced")} · anunciados en panel {groupProbe.GetProperty("paneAnnounced")} · miembros visibles {groupProbe.GetProperty("visible")} · identificados {groupProbe.GetProperty("keys")}");
                                     }
                                     catch(Exception) when(!ct.IsCancellationRequested && !edge.Invalid)
                                     { log.Event("Desglose de la fila","medición no disponible"); }
@@ -540,6 +545,13 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                 }
                 finally
                 {
+                    if(nativeProof!=null)
+                    {
+                        var proof=nativeProof.Token; nativeProof=null;
+                        using var clearProof=new CancellationTokenSource(TimeSpan.FromSeconds(3));
+                        try { if(!edge.Invalid) await Run("proof-clear",new {proof},clearProof.Token); }
+                        catch(Exception error) { log.Fault("Retirar vínculo de cabecera",error); }
+                    }
                     if(staging!=null && Directory.Exists(staging)) Directory.Delete(staging,true);
                     if(fileToken!=null)
                     {

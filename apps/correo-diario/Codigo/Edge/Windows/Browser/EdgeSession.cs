@@ -135,6 +135,10 @@ internal sealed class EdgeSession : IAsyncDisposable
     }
     internal Task<JsonElement> Evaluate(string code, object[] args, CancellationToken ct) => Command(HttpMethod.Post,"/execute/sync",new { script = code, args },ct);
     internal Task Click(string id, CancellationToken ct) => Command(HttpMethod.Post, "/element/" + Uri.EscapeDataString(id) + "/click", new { }, ct);
+    internal Task Hover(string id,CancellationToken ct) => Command(HttpMethod.Post,"/actions",new {
+        actions=new[]{new {type="pointer",id="correo-menu",parameters=new {pointerType="mouse"},
+            actions=new[]{new {type="pointerMove",duration=0,x=0,y=0,origin=new Dictionary<string,string>{{"element-6066-11e4-a52e-4f735466cecf",id}}}}}}
+    },ct);
     internal Task Escape(CancellationToken ct) => Command(HttpMethod.Post,"/actions",new {
         actions=new[] {new {type="key",id="correo-teclado",actions=new[] {new {type="keyDown",value="\uE00C"},new {type="keyUp",value="\uE00C"}}}}
     },ct);

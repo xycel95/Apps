@@ -528,6 +528,50 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(Directory.GetDirectories(actual).Length==10 && !Directory.GetFiles(actual).Any() && newReport.Contains("Desglose de la fila") &&
                 newReport.Contains("Ficha del remitente") && newReport.Contains("lista de adjuntos") && !newReport.Contains("example.test") &&
                 !newReport.Contains("Contenido individual"),"una cita ajena, un miembro ausente, un archivo cambiado y dos direcciones se quedan pendientes");
+            var official=Directory.CreateDirectory(Path.Combine(sandbox,"detalles-del-mensaje")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=official);
+            Navigate("buzon-oficial-abierto");Go("Copiar diagnóstico");
+            var tree=Clipboard.GetText();
+            Check(tree.Contains("árbol de controles") && tree.Contains("cuerpo") && tree.Contains("cita") &&
+                tree.Contains("zona(texto, sin cabecera) / zona(cita, cabecera dentro)") &&
+                !tree.Contains("example.test") && !tree.Contains("Trámite") && !tree.Contains("Contenido individual"),
+                "la jerarquía de controles permite comparar el panel sin exponer datos del correo");
+            Navigate("buzon-oficial-seis");SetForegroundWindow(other);
+            Check(Wait(()=>GetForegroundWindow()==other,8),"otra ventana está activa para la prueba del menú Ver");
+            var position=Cursor.Position;int officialFocusChanges=0,officialCursorChanges=0;
+            using(var observed=new CancellationTokenSource())
+            {
+                var watcher=new Thread(()=>{while(!observed.Token.WaitHandle.WaitOne(15)){
+                    if(GetForegroundWindow()!=other) Interlocked.Increment(ref officialFocusChanges);
+                    if(Cursor.Position!=position) Interlocked.Increment(ref officialCursorChanges);
+                }});
+                watcher.Start();
+                try {
+                    Go("Exportar selección web");
+                    var finished=Wait(()=>Ui(()=>ButtonFor("Exportar selección web").Enabled),85);
+                    if(!finished || !Status().Contains("Verificados 8 de 8")){Console.WriteLine(Status());Go("Copiar diagnóstico");Console.WriteLine(Clipboard.GetText());}
+                    Check(finished && Status().Contains("Verificados 8 de 8"),"el submenú Ver y el recuento de la conversación permiten archivar ocho mensajes de seis filas");
+                } finally {observed.Cancel();watcher.Join();}
+            }
+            Check(officialFocusChanges==0 && officialCursorChanges==0,"la apertura del submenú Ver conserva el cursor físico y el foco de la otra ventana");
+            foreach(int n in new[]{1,21,22,23,3,4,5,6})
+            {
+                var dir=Path.Combine(official,Path.GetFileName(Archive(n)));
+                string text=TextOf(dir);
+                int files=n==3?2:n==5||n==21?1:0;
+                Check(Directory.GetFiles(dir).Length==files+1 && text.Contains($"Contenido individual {n}.") &&
+                    (n is not (1 or 5 or 6) || text.Contains($"Respuesta citada {n}.") && text.Contains($"buzon{n}@example.test") && text.Contains("copia@example.test")) &&
+                    Enumerable.Range(1,files).All(k=>File.ReadAllText(Path.Combine(dir,$"anexo-{n}-{k}.txt"))==$"Contenido del archivo {n}/{k}"),
+                    $"la cabecera oficial nombra la carpeta de cada mensaje y conserva su PDF y sus adjuntos {n}");
+            }
+            Go("Copiar diagnóstico");var officialReport=Clipboard.GetText();
+            Check(Directory.GetDirectories(official).Length==8 && !Directory.GetFiles(official).Any() &&
+                officialReport.Contains("cabecera oficial leída") && !officialReport.Contains("example.test") && !officialReport.Contains("Trámite") &&
+                !officialReport.Contains("solo-prueba-routing"),"el lote con detalles oficiales deja ocho carpetas y cuatro archivos adjuntos");
+            Scenario("buzon-oficial-incierto","Verificados 0 de 4");Go("Copiar diagnóstico");
+            Check(Directory.GetDirectories(official).Length==8 && !Directory.GetFiles(official).Any() &&
+                !Clipboard.GetText().Contains("ajeno@example.test"),
+                "un asunto contradictorio, un hilo truncado, un cuerpo sustituido y dos menús impiden publicar");
             Go("Cerrar ventana web");
             Check(Wait(()=>Ui(()=>Desc(form).OfType<Button>().Any(b=>b.Text=="Abrir Outlook web" && b.Enabled)
                 && !ButtonFor("Exportar selección web").Enabled && !ButtonFor("Cerrar ventana web").Enabled),20),"la sesión dedicada se cierra desde la aplicación");

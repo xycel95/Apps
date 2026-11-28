@@ -1,5 +1,11 @@
 # Notas de parche
 
+## 0.8.8
+
+CorreoDiario abre el menú del mensaje y su submenú **Ver** en la ventana de exportación. Cuando Outlook anuncia un solo mensaje y divide su contenido entre el texto principal y una cita, el programa comprueba el asunto de los detalles oficiales, la fila seleccionada y ambos cuerpos antes de crear la carpeta. El remitente y la fecha proceden de la cabecera del correo. Una conversación desplegada puede mostrar sus mensajes como controles individuales y anunciar el total junto al asunto del panel.
+
+**Copiar diagnóstico** incluye un esquema de los controles y la fase alcanzada al consultar los detalles. El esquema usa etiquetas fijas y omite asuntos, direcciones y contenido.
+
 ## 0.8.7 · 28/11/2026
 
 - El lector localiza una cabecera situada encima de la tarjeta cuando Outlook presenta en dos bloques el texto y la cita de un solo mensaje.

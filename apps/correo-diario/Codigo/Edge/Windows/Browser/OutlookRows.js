@@ -6,6 +6,7 @@ function folderRows() {
     const mark='data-correo-lista', scrollMark='data-correo-scroll', prior='data-correo-antes', bound='data-correo-lectura';
     const tag=attribute=>'['+attribute+'="'+token+'"]';
     if (operation==="rows-clear") {
+        for (const el of all(document,tag(mark))) delete el.correoDiarioGroup;
         for (const attribute of [mark,scrollMark,prior,bound,'data-correo-conversaciones']) for (const el of all(document,tag(attribute))) el.removeAttribute(attribute);
         return true;
     }
@@ -99,7 +100,8 @@ function folderRows() {
     // Text on a row can change when the selection clears or a read/unread button appears.
     // A provider key permits that change only when the opened subject is also in the original snapshot.
     function rowSubjects(r) {
-        const own=e=>display(e) && e.closest(rowSelector)===r && !e.closest('button,a,input,[role="button"],[role="checkbox"],time');
+        const own=e=>display(e) && (r.matches(rowSelector)?e.closest(rowSelector)===r:r.contains(e)) &&
+            !e.parentElement?.closest('time,input,[role="checkbox"]') && (!e.closest('button,a,[role="button"]') || e.closest('button,a,[role="button"]')===r);
         const labelled=all(r,'[data-app-section="MailSubject" i],[data-app-section="Subject" i],[data-testid="message-subject" i],[data-app-section="MessageSubject" i]').filter(own);
         const leaves=labelled.length?labelled:all(r,'span,div').filter(e=>own(e) && !e.childElementCount);
         return [...new Set(leaves.flatMap(e=>[clean(e.textContent),clean(e.title)])
@@ -151,6 +153,34 @@ function folderRows() {
         const text=[accessibleName(r),r.getAttribute('aria-description'),r.title,b && label(b),b?.getAttribute('aria-description')].join(' ');
         return [...text.matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)].map(m=>Number(m[1]));
     };
+    const nativeItems='[data-item-id],[data-itemid],[data-message-id],[data-selection-key]';
+    function buttonsWithItem(root) {
+        const items=all(root,nativeItems).filter(e=>eligible(e) && !e.matches(rowSelector) &&
+            (e.matches('[tabindex],[role="button"],button') || all(e,'button,[role="button"],[tabindex]').some(display)) &&
+            !e.closest('button[aria-haspopup="menu"],[role="menu"]') && !e.querySelector(rowSelector));
+        return items.filter(e=>!items.some(child=>child!==e && e.contains(child)));
+    }
+    function rememberGroup(parent) {
+        const after=rows[rows.indexOf(parent)+1];
+        list.correoDiarioGroup={parent,after,siblings:new Set(parent.parentElement.children),old:new Set(buttonsWithItem(list).map(memberKey))};
+    }
+    function activeInList(r) {
+        return checked(r) || ['true','page'].includes(r.getAttribute('aria-current')) || r.contains(document.activeElement) ||
+            !!r.id && list.getAttribute('aria-activedescendant')===r.id ||
+            r.getAttribute('tabindex')==='0' && all(list,rowSelector).filter(e=>display(e) && e.getAttribute('tabindex')==='0').length===1;
+    }
+    function paneCount(parent) {
+        const g=readingLayout(), scope=g.scope;
+        if(!scope || !activeInList(parent) || rows.some(r=>r!==parent && checked(r)) ||
+            scope.closest('[aria-busy="true"]') || all(scope,'[aria-busy="true"],[role="progressbar"]').some(display)) return [];
+        const expected=rowSubjects(parent).map(lower);
+        const heads=all(scope,subjectSelector).filter(h=>!withinContent(h) && display(h) && expected.includes(lower(titleOf(h))));
+        if(heads.length!==1) return [];
+        // Use only a count announced on the matching subject or its enclosing conversation.
+        const ns=[heads[0].getAttribute('aria-description'),accessibleName(heads[0]),scope.getAttribute('aria-description'),accessibleName(scope)]
+            .flatMap(t=>[...(t||'').matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)].map(m=>Number(m[1])));
+        return ns.filter(n=>n>0);
+    }
     function members(parent) {
         const b=toggle(parent);
         if(!b || !isExpanded(parent,b)) return [];
@@ -171,6 +201,23 @@ function folderRows() {
                 const same=conversation && threadId(r)===conversation && memberKey(r) && !toggle(r);
                 if(!deeper && !same) break;
                 found.push(r);
+            }
+        }
+        if(!found.length) {
+            // Outlook also renders focusable items without ARIA row roles in a controlled group.
+            found=[...new Set([parent,...owned].flatMap(buttonsWithItem))];
+            const frame=list.correoDiarioGroup;
+            if(!found.length && frame?.parent===parent && (!frame.after || frame.after.isConnected && list.contains(frame.after))) {
+                const following=(a,b)=>!!(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);
+                // Admit only an inserted contiguous block immediately following this very row.
+                // Late rendering elsewhere in a virtualized folder cannot establish membership.
+                for(let group=parent.nextElementSibling;group && !frame.siblings.has(group);group=group.nextElementSibling) {
+                    if(group===frame.after || group.matches(rowSelector) || group.querySelector(rowSelector)) break;
+                    const items=group.matches(nativeItems) && group.matches('[tabindex],button,[role="button"]')?[group]:buttonsWithItem(group);
+                    if(!items.length || items.some(e=>frame.old.has(memberKey(e)) || !following(parent,e) ||
+                        frame.after && !following(e,frame.after))) break;
+                    found.push(...items);
+                }
             }
         }
         return found;
@@ -213,11 +260,12 @@ function folderRows() {
     if(operation==="rows-toggle") {
         const b=row && toggle(row);
         if(!b || isExpanded(row,b)!==arg.expanded) return null;
+        if(!arg.expanded) rememberGroup(row);
         return b;
     }
     if(operation==="rows-group-probe") {
         const b=row && toggle(row), visible=b?members(row):[];
-        return {control:!!b,expanded:!!b && isExpanded(row,b),announced:row?[...new Set(announced(row))]:[],
+        return {control:!!b,expanded:!!b && isExpanded(row,b),announced:row?[...new Set(announced(row))]:[],paneAnnounced:row?[...new Set(paneCount(row))]:[],
             visible:visible.length,keys:new Set(visible.map(memberKey).filter(Boolean)).size};
     }
     if(operation==="rows-members") {
@@ -226,7 +274,7 @@ function folderRows() {
         if(!found.length) return null;
         const setSizes=found.map(r=>Number(r.getAttribute('aria-setsize'))).filter(n=>n>0);
         const counts=announced(row);
-        const expected=new Set([...setSizes,...counts]);
+        const expected=new Set([...setSizes,...counts,...paneCount(row)]);
         if(expected.size!==1 || !expected.has(found.length)) return null;
         const keys=found.map(memberKey);
         if(keys.some(k=>!k) || keys.length!==new Set(keys).size || found.some(r=>toggle(r))) return null;
@@ -246,6 +294,14 @@ function folderRows() {
         return {bodies:bodies.length, documents:all(document,'[role="document"]').filter(display).length,
             headings:external(subjectSelector).length,replies:buttons(document).filter(e=>!list.contains(e) && replyAction.test(label(e))).length,
             sizes:external('span,div,small').filter(e=>!e.childElementCount && sizeLine(e.textContent)).length};
+    }
+    if(operation==="rows-native-begin") {
+        if(!row || !activeInList(row) || selectionCount()>1 || rows.some(r=>r!==row && r!==parent && !r.contains(row) && checked(r))) return null;
+        const candidate=nativeHeaderCandidate(readingLayout(),arg.proof,true);
+        if(!candidate || arg.before && screenStamp()===arg.before || arg.before && candidate.parts.some(p=>p.getAttribute(prior)===token)) return null;
+        const {scope,heading,parts,title}=candidate;
+        scope.correoDiarioHeaderBinding={token:arg.proof,row,heading,title,parts,text:parts.map(p=>p.innerText),path:location.pathname};
+        return title;
     }
     if(operation==="rows-ready") {
         if(!row) return "fila-fuera-de-vista";
@@ -278,9 +334,7 @@ function folderRows() {
         for(;node && pane.area.contains(node);node=node.parentElement) {paneId=itemId(node);if(paneId || node===pane.area) break;}
         if(!thread && !paneMember && paneId && id && id!==paneId) return "identidad-distinta";
         const agrees=!!id && (id===paneId || id===urlId);
-        const current=checked(row) || row.contains(document.activeElement) || ['true','page'].includes(row.getAttribute('aria-current')) ||
-            (!!row.id && list.getAttribute('aria-activedescendant')===row.id) ||
-            (row.getAttribute('tabindex')==='0' && all(list,rowSelector).filter(r=>display(r) && r.getAttribute('tabindex')==='0').length===1);
+        const current=activeInList(row);
         const another=arg.final && rows.some(r=>r!==row && r!==parent && !r.contains(row) &&
             (checked(r) || ['true','page'].includes(r.getAttribute('aria-current')) || r.contains(document.activeElement) ||
              r.id && list.getAttribute('aria-activedescendant')===r.id));

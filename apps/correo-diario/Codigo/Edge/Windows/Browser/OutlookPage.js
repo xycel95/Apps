@@ -1,5 +1,5 @@
 // W3C Execute Script on the explicitly selected Outlook origin. No network calls or session storage.
-const [origin, operation, arg, activeRow, paneMember, fileToken] = arguments;
+const [origin, operation, arg, activeRow, paneMember, fileToken, nativeProof] = arguments;
 const fail = code => ({error:code});
 if (location.origin !== origin) return fail("origen");
 const all = (root, selector) => Array.from(root.querySelectorAll(selector));
@@ -183,6 +183,13 @@ function view() {
 function cardView(g) {
     const body=g.parts[0];
     if(!body) return null;
+    if(g.verified && nativeProof) {
+        const headers=["De: "+nativeProof.sender];
+        if(nativeProof.to) headers.push("Para: "+nativeProof.to);
+        if(nativeProof.cc) headers.push("CC: "+nativeProof.cc);
+        headers.push("Fecha: "+nativeProof.dateText);
+        return {area:g.area,body,parts:g.parts,card:g.area,title:nativeProof.title,headers};
+    }
     const multiple=readingLayout().groups.length>1;
     let titlesFromRow=activeRow?.titles;
     if(!titlesFromRow && !preview) {
@@ -280,6 +287,11 @@ if(operation==="release-files") {
     if(/^[a-f0-9]{32}$/.test(fileToken)) for(const c of all(document,'['+fileTag+']')) if(fileBinding(c)) c.removeAttribute(fileTag);
     return true;
 }
+if(operation==="proof-clear") {
+    for(const pane of all(document,mailRegion)) if(pane.correoDiarioHeaderBinding?.token===arg.proof) delete pane.correoDiarioHeaderBinding;
+    return true;
+}
+if(operation==="proof-bound") return !!selectedCard()?.verified;
 if(operation==="probe-panel") return paneReport();
 if(operation.startsWith("details-") || operation.startsWith("file-") || operation.startsWith("sender-") || operation==="metadata" || operation==="control-clear") return outlookControls();
 if(operation.startsWith("rows-")) return folderRows();

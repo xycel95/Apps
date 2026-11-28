@@ -183,6 +183,7 @@ internal sealed partial class OutlookSelection
         var timer=Stopwatch.StartNew();
         var stable=Stopwatch.StartNew();
         string reason="cargando",last="";
+        bool attemptedHeader=false;
         string[]? previous=null;
         while(timer.Elapsed<TimeSpan.FromSeconds(10))
         {
@@ -196,6 +197,11 @@ internal sealed partial class OutlookSelection
                 var keys=plan.ValueKind==JsonValueKind.Array ? plan.Deserialize<string[]>(Json) : null;
                 if(keys is {Length:>1} && previous!=null && previous.SequenceEqual(keys)) return keys;
                 previous=keys;
+            }
+            if(reason=="hilo-incompleto" && !attemptedHeader && stable.Elapsed.TotalMilliseconds>=350)
+            {
+                attemptedHeader=true;
+                if(await BindOfficialHeader(token,row,before,ct)) continue;
             }
             if(stable.Elapsed.TotalSeconds>=1.5 && reason is ("regiones-ambiguas" or "hilo-incompleto")) break;
             await Task.Delay(180,ct);

@@ -206,7 +206,36 @@ function readingLayout() {
         if(g.headerArea) sharedHeaders++;
     }
     layoutCache={groups,scope,joined,quoteReason,split,sharedHeaders,announced:totals};
+    if(nativeProof && activeRow && !paneMember) {
+        const bound=nativeHeaderCandidate(layoutCache,nativeProof.token);
+        if(bound && lower(bound.title)===lower(nativeProof.title)) {
+            layoutCache.groups=[{area:scope,parts:bound.parts,key:"",ambiguous:false,verified:true}];
+            layoutCache.joined=bound.parts.length-1;
+            layoutCache.quoteReason="cabecera-oficial";
+        }
+    }
     return layoutCache;
+}
+
+// The single-message count, selected row, native subject and unchanged body nodes bind the
+// official dialog to this message. A signature or a sender in a quoted document supplies no evidence.
+function nativeHeaderCandidate(layout,token,begin=false) {
+    if(!/^[a-f0-9]{32}$/.test(token) || preview || paneMember || editor) return null;
+    const {scope,groups}=layout;
+    if(!scope?.matches(mailRegion) || layout.announced.size!==1 || !layout.announced.has(1) ||
+        layout.quoteReason!=="falta-cabecera-principal" || groups.length<2 ||
+        groups.some(g=>g.trigger || g.ambiguous || !g.parts.length) || !groups.slice(1).every(g=>g.parts.every(quotedPart))) return null;
+    const parts=groups.flatMap(g=>g.parts);
+    if(quotedPart(parts[0]) || parts.length!==bodies.length || !parts.every(p=>scope.contains(p)) ||
+        scope.closest('[aria-busy="true"]') || all(scope,'[aria-busy="true"],[role="progressbar"]').some(display)) return null;
+    const matches=(activeRow?.titles || []).map(lower);
+    const headings=all(scope,subjectSelector).filter(h=>display(h) && !withinContent(h) && !h.closest('button,[role="button"],[role="toolbar"]') && matches.includes(lower(titleOf(h))));
+    if(headings.length!==1) return null;
+    const title=titleOf(headings[0]), binding=scope.correoDiarioHeaderBinding;
+    if(!begin && (!binding || binding.token!==token || !binding.row.isConnected || binding.heading!==headings[0] ||
+        binding.title!==title || binding.path!==location.pathname || !binding.row.closest('[data-correo-lista]') ||
+        binding.parts.length!==parts.length || !parts.every((e,i)=>e===binding.parts[i] && e.innerText===binding.text[i]))) return null;
+    return {scope,title,heading:headings[0],parts};
 }
 function selectedCard() {
     const {groups}=readingLayout();
@@ -259,10 +288,44 @@ function paneReport() {
         const other=primary && layout.scope && cardHeader(layout.scope,primary) && !cardHeader(g.area,primary);
         return place+'('+nodes+', '+(hasHeader(g)?'cabecera dentro':other?'cabecera fuera':'sin cabecera')+')';
     }).join(' / ');
-    return {shape,sharedHeaders:layout.sharedHeaders,bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
+    // Anonymous ordered tree of the actual reading controls. Never serialize HTML, free text,
+    // data attributes, URLs or accessible names. A repeated test case can recreate these relationships.
+    const structure=layout.scope?controlStructure(layout.scope):'';
+    return {structure,shape,sharedHeaders:layout.sharedHeaders,bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
         sections:layout.split,inactive:mountedBodies.length-bodies.length,joined:layout.joined,quoteReason:layout.quoteReason,nativeIds:groups.filter(g=>messageItemId(g.area)).length,groups:groups.length,ownHeaders:groups.filter(hasHeader).length,withIds:groups.filter(g=>!!g.key).length,
         quoted:bodies.filter(quotedPart).length,closed:groups.filter(g=>g.trigger).length,expected:facts.expected ?? (total.size===1?[...total][0]:0),reason:facts.reason,
         scope:!!layout.scope,plan:!!plan,recipient:!!meta?.recipientMarker,
         senderControls:meta?.senderControls || 0,nativeSenders:meta?.explicitSenders || 0,address:!!meta?.sender,
         date:!!meta?.dates?.length};
+}
+
+function controlStructure(scope) {
+    const types=new Map(), chain=new Set([scope]);
+    function record(el,type) {
+        if(types.size>=45 || types.has(el)) return;
+        types.set(el,type);
+        for(let p=el;p && scope.contains(p);p=p.parentElement) chain.add(p);
+    }
+    for(const b of bodies.filter(e=>scope.contains(e))) record(b,quotedPart(b)?'cita':'cuerpo');
+    for(const h of all(scope,subjectSelector+','+heading3).filter(e=>display(e) && !withinContent(e))) record(h,'título');
+    for(const c of buttons(scope)) {
+        const name=label(c);
+        if(replyAction.test(name)) record(c,/^(?:reenviar|forward)/i.test(name)?'reenviar':'responder');
+        else if(/^(?:…|\.\.\.|más|more)/i.test(name) || c.querySelector('[data-icon-name^="More" i]')) record(c,'opciones');
+        else if(c.hasAttribute('aria-haspopup') || c.hasAttribute('aria-expanded')) record(c,'desplegable');
+        else if(!name) record(c,'sin-etiqueta');
+    }
+    for(const f of all(scope,'time,[datetime],[data-app-section="Sender" i],address').filter(e=>display(e) && !withinContent(e))) record(f,f.matches('time,[datetime]')?'fecha':'remitente');
+    const roles=new Set(['button','toolbar','group','list','listitem','heading','document','article','region']);
+    const tags=new Set(['main','article','header','section','span','div','button','h1','h2','h3','time']);
+    function show(node) {
+        const kind=types.get(node);
+        if(kind==='cita' || kind==='cuerpo') return kind;
+        const children=[...node.children].filter(e=>chain.has(e)).map(show);
+        const role=node.getAttribute('role');
+        const name=roles.has(role)?role:tags.has(node.localName)?node.localName:'otro';
+        if(!kind && name==='div' && children.length===1) return children[0];
+        return name+(kind?'='+kind:'')+(children.length?'('+children.join(',')+')':'');
+    }
+    return show(scope).slice(0,1300);
 }
