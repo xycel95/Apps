@@ -95,6 +95,7 @@ function mount(n) {
     const list=add(surface,'div',attrs);
     const card=mainCard(list,n,true,negative?n===3:[1,4,5,6].includes(n));
     if(withQuote) {
+        if(n===3) add(add(card,'footer',{role:'status'}),'time',{},'Completado el 27/11/2026 15:10');
         if(negative) card.setAttribute('data-message-id','mensaje-elegido');
         quoted(list,n);
     }

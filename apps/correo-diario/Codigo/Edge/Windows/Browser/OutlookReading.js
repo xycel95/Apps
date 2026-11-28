@@ -114,6 +114,7 @@ function readingLayout() {
             !earlier?.closest(mailRegion) && !common.matches('body,html') && !common.querySelector('nav,[data-correo-lista],[role="tree"],[contenteditable="true"]')));
         const separateHeader=common && earlier && quotedPart(body) && all(common,'time,[datetime],[data-app-section="Sender" i],span,div').some(e=>
             !e.childElementCount && !withinContent(e) && display(e) && !e.contains(body) &&
+            !(previous.area?.contains(e) && !previous.area.contains(body) && e.closest('footer,[role="status"],[role="toolbar"]')) &&
             !!(earlier.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING) &&
             !!(e.compareDocumentPosition(body)&Node.DOCUMENT_POSITION_FOLLOWING) &&
             (e.matches('time,[datetime],[data-app-section="Sender" i]') || /^(?:de|from)\s*:/i.test(clean(e.innerText)) ||

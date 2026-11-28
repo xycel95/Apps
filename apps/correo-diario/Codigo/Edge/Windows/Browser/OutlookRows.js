@@ -228,6 +228,13 @@ function folderRows() {
         if(chosen?.ambiguous || !chosen && !thread) return "regiones-ambiguas";
         // An unresolved group has no rendered identity to corroborate a reused pane.
         if(thread && arg.before && screenStamp()===arg.before) return "anterior";
+        if(chosen?.parts.length && arg.before && chosen.parts[0].getAttribute(prior)===token &&
+            stamp(chosen.parts.map(p=>p.innerText).join("\n"))===arg.before.split("|")[0]) {
+            const previousId=arg.before.split("|")[2];
+            const rendered=messageItemId(chosen.parts[0].parentElement?.closest('[data-item-id],[data-itemid],[data-message-id]'));
+            // The old body is still visible. A row's new URL or highlight alone cannot identify it.
+            if(!rendered || rendered!==itemId(row) || rendered!==previousId) return "anterior";
+        }
         if(paneMember && chosen?.trigger && !chosen.parts.length) return "tarjeta-cerrada";
         const first=thread ? layout.groups.find(g=>g.parts.length && !g.ambiguous) : chosen;
         const pane=first?cardView(first):null;
@@ -260,7 +267,7 @@ function folderRows() {
                 !live.some(t=>lower(t)===lower(pane.title))) return "asunto-distinto";
         }
         if(!agrees && (!subject || !(candidates.some(t=>subjectKey(t)===subject) || (' '+wording+' ').includes(' '+subject+' ')))) return "asunto-distinto";
-        if(!paneMember && !activeRow?.child && activeRow?.conversation && layout.groups.length===1 &&
+        if(!paneMember && !activeRow?.child && !activeRow?.group && activeRow?.conversation && layout.groups.length===1 &&
             [...memberCounts(layout.groups,layout.scope).total].some(n=>n>1)) return "hilo-incompleto";
         if(thread) {
             if(!activeRow?.conversation) return "regiones-ambiguas";
