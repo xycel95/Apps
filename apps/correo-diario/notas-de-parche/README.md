@@ -1,5 +1,11 @@
 # Notas de parche
 
+## 0.8.12 · 29/11/2026
+
+- CorreoDiario espera el cuerpo al abrir la hoja de Outlook y coteja los párrafos de cada respuesta en orden. Comprueba las cifras completas, las listas numeradas y las imágenes visibles.
+- Si la hoja omite párrafos, puede usar el cuerpo completo de la tarjeta del mensaje junto a su cabecera impresa. Comprueba el remitente, la fecha con hora, el asunto y el contenido que ambas vistas tienen en común. Los mensajes con datos contradictorios quedan pendientes.
+- **Copiar diagnóstico** muestra cuántos bloques de texto o imágenes se pudieron comprobar. Tras una cancelación, **Ver pendientes** identifica los elementos de la selección que quedaron sin terminar.
+
 ## 0.8.11 · 29/11/2026
 
 - CorreoDiario coteja el asunto completo con la cabecera impresa, incluso si empieza por «De» o contiene «de». Una respuesta que solo lleva texto citado conserva la cita en el PDF.
