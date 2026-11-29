@@ -156,7 +156,17 @@ internal static partial class Program
             }
             finally { if (!first.HasExited) { first.Kill(); first.WaitForExit(); } }
         }
-        finally { Directory.Delete(updateDir, true); }
+        finally
+        {
+            // Windows may briefly retain the mapped image after both test processes exit.
+            var cleanup = Stopwatch.StartNew();
+            while (true)
+            {
+                try { Directory.Delete(updateDir, true); break; }
+                catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && cleanup.Elapsed < TimeSpan.FromSeconds(10))
+                { Thread.Sleep(150); }
+            }
+        }
         Rules();
         TransferRules();
         string dir=Directory.CreateTempSubdirectory("CorreoDiario-Edge-prueba-").FullName;
