@@ -185,10 +185,20 @@ internal sealed partial class OutlookSelection
             paneMember=null;
             return await WaitForRow(token,row,null,ct);
         }
+        if((await Run("rows-position",args,ct)).GetBoolean()) await Task.Delay(160,ct);
         var before=(await Run("rows-before",args,ct)).GetString();
         paneMember=null;
-        var element=await Run("rows-open",args,ct);
-        await edge.Click(element.GetProperty("element-6066-11e4-a52e-4f735466cecf").GetString()!,ct);
+        try
+        {
+            var element=await Run("rows-open",args,ct);
+            await edge.Click(ElementId(element),ct);
+        }
+        catch(WebExportException error) when(error.Code=="stale element reference")
+        {
+            // Edge may redraw the list between returning the element and acting on it.
+            // Reacquire only the original key and witness, then verify the actual pane below.
+            await Run("rows-reopen",args,ct);
+        }
         selectionUntouched=false;
         activeRow=context;
         return await WaitForRow(token,row,before,ct);

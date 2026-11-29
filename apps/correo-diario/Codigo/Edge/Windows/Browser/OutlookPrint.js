@@ -60,6 +60,11 @@ function verifyPrintRow(job) {
 }
 function printCounts(live,title) {
     const counts=memberCounts(live.items,live.scope).total;
+    // Counts exposed by the rendered Outlook items also apply when the selected
+    // card's outer wrapper is wider than the native list that announced the count.
+    const layout=readingLayout();
+    if(layout.scope && (layout.scope.contains(live.scope) || live.scope.contains(layout.scope)))
+        for(const n of layout.announced) counts.add(n);
     // The area of a sole rendered card may include the subject strip. Outlook can
     // still announce that two or more other messages are missing in that strip.
     for(const heading of all(live.scope,subjectSelector+', [aria-description]')) {

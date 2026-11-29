@@ -294,14 +294,35 @@ function folderRows() {
         if(keys.some(k=>!k) || keys.length!==new Set(keys).size || found.some(r=>toggle(r))) return null;
         return found.map((r,i)=>({key:keys[i],text:witness(r),subjects:rowSubjects(r),parentKey:arg.key,y:pos(r),top:box.scrollTop}));
     }
-    if(operation==="rows-open") {
+    if(operation==="rows-position") {
         if(!row || !rowEvidence(row)) return fail("fila-cambiada");
+        const area=box===document.scrollingElement?{top:0,bottom:innerHeight}:box.getBoundingClientRect();
+        const bounds=row.getBoundingClientRect();
+        if(bounds.top>=area.top && bounds.bottom<=area.bottom) return false;
+        row.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        return true;
+    }
+    if(operation==="rows-open" || operation==="rows-reopen") {
+        if(!row || !rowEvidence(row)) return fail("fila-cambiada");
+        // A driver can report a stale reference after Outlook processes the click.
+        // In that case the ordinary pane/subject checks will confirm the opened mail.
+        if(operation==="rows-reopen" && selectionCount()<=1 && (checked(row) || row.getAttribute('aria-current')==='true') &&
+            !rows.some(r=>r!==row && r!==parent && !r.contains(row) && checked(r))) return true;
         if(arg.first && (selectionCount()!==arg.count || !checked(parent || row))) return fail("cambio-seleccion");
-        for(const old of all(document,tag(prior))) old.removeAttribute(prior);
-        for(const old of bodies) old.setAttribute(prior,token);
+        if(operation==="rows-open") {
+            for(const old of all(document,tag(prior))) old.removeAttribute(prior);
+            for(const old of bodies) old.setAttribute(prior,token);
+        }
         const leaf=all(row,'span,div').find(e=>display(e) && !e.childElementCount && e.closest(rowSelector)===row && clean(e.textContent) &&
             !e.closest('button,a,input,[role="button"],[role="checkbox"]') && e.getBoundingClientRect().width>8);
-        return leaf || row;
+        const target=leaf || row;
+        if(operation==="rows-reopen") {
+            // Resolve the same marked folder row and activate it within one browser turn.
+            // Attachments, message links, send, delete and download never use this path.
+            target.click();
+            return true;
+        }
+        return target;
     }
     if(operation==="rows-diagnostic") {
         const external=s=>all(document,s).filter(e=>display(e) && !withinContent(e) && !list.contains(e));
