@@ -176,6 +176,7 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
 """;
 
     private static readonly string PanelFixture=ReadFixture("PanelSamples.html");
+    private static readonly string PrintFixture=ReadFixture("PrintLayout.html");
     private static readonly string MailboxFixture=ReadFixture("MailboxLayout.html");
     private static readonly string SurfaceFixture=ReadFixture("ReadingSurfaces.html");
     private static string ReadFixture(string name)
@@ -221,7 +222,7 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
                     var first=await reader.ReadLineAsync(stop.Token);
                     if(first==null) return;
                     while(await reader.ReadLineAsync(stop.Token) is {Length:>0}) {}
-                    string sample=first.StartsWith("GET /muestra?case=buzon-")?MailboxFixture:first.StartsWith("GET /muestra?case=lectura-")?SurfaceFixture:
+                    string sample=first.StartsWith("GET /muestra?case=impresion-")?PrintFixture:first.StartsWith("GET /muestra?case=buzon-")?MailboxFixture:first.StartsWith("GET /muestra?case=lectura-")?SurfaceFixture:
                         first.StartsWith("GET /muestra?case=estructura-")?PanelFixture:WebFixture;
                     var bytes=first.StartsWith("GET /muestra")?Encoding.UTF8.GetBytes(sample):Array.Empty<byte>();
                     var header=Encoding.ASCII.GetBytes("HTTP/1.1 "+(bytes.Length>0?"200 OK":"404 Not Found")+"\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: "+bytes.Length+"\r\nConnection: close\r\n\r\n");
@@ -574,6 +575,43 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(Directory.GetDirectories(official).Length==8 && !Directory.GetFiles(official).Any() &&
                 !Clipboard.GetText().Contains("ajeno@example.test"),
                 "un asunto contradictorio, un hilo truncado, un cuerpo sustituido y dos menús impiden publicar");
+            var prints=Directory.CreateDirectory(Path.Combine(sandbox,"salida-impresion")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=prints);
+            Navigate("impresion-seis");
+            var previewCount=new OutlookSelection(session).InspectWebSelection(CancellationToken.None).GetAwaiter().GetResult();
+            Check(previewCount.Total==6 && previewCount.Marked==6,"la comprobación de la selección lee el contador de la propia ventana web");
+            SetForegroundWindow(other);var cursorBefore=Cursor.Position;int interruptions=0;
+            using(var watched=new CancellationTokenSource())
+            {
+                var watcher=new Thread(()=>{while(!watched.Token.WaitHandle.WaitOne(12)) if(GetForegroundWindow()!=other || Cursor.Position!=cursorBefore) Interlocked.Increment(ref interruptions);});
+                watcher.Start();
+                try {Scenario("impresion-seis","Verificados 8 de 8");}
+                finally {watched.Cancel();watcher.Join();}
+            }
+            Check(interruptions==0,"la impresión por mensaje conserva el foco y el ratón durante todo el lote");
+            foreach(int k in new[]{1,21,22,23,3,4,5,6})
+            {
+                int n=k>20?2:k;
+                var directory=Path.Combine(prints,$"2026-11-20_12.{k:D2}_autor{k}@example.test_Parte ficticio {n}");
+                using var pdf=PdfDocument.Open(Path.Combine(directory,"Correo.pdf"));
+                var text=string.Join(" ",pdf.GetPages().Select(pg=>pg.Text));
+                string[] names=k==3?["archivo.pdf","lista.txt"]:k is 21 or 5?["resumen.txt"]:[];
+                Check(text.Contains("Contenido individual de ensayo "+k+".") && pdf.GetPages().Sum(pg=>pg.NumberOfImages)>0 &&
+                    (k!=4 || pdf.NumberOfPages>1 && text.Contains("Párrafo número 100")) &&
+                    (k is not (1 or 5 or 6) || text.Contains("Respuesta citada "+k+".")) &&
+                    Directory.GetFiles(directory).Length==names.Length+1 &&
+                    names.All(name=>name=="archivo.pdf"?CorreoDiario.MailReader.FileHash(Path.Combine(directory,name)).Equals("4b3c14364f9fcf6240a21c36d21d728432ece18304d2149c5bbf4a4ffa8dd80d",StringComparison.OrdinalIgnoreCase):File.ReadAllText(Path.Combine(directory,name))==$"Contenido adjunto de prueba {k}/{name}"),
+                    $"la hoja de Outlook y todos los archivos pertenecen al mensaje {k}");
+            }
+            Go("Copiar diagnóstico");
+            Check(Directory.GetDirectories(prints).Length==8 && !Directory.GetFiles(prints).Any() &&
+                Clipboard.GetText().Contains("Comprobar hoja de Outlook") && !Clipboard.GetText().Contains("example.test"),
+                "seis filas producen ocho PDF de impresión y cuatro adjuntos en carpetas individuales");
+            Scenario("impresion-individual","Verificados 1 de 1");
+            int priorOutputs=Directory.GetDirectories(prints).Length;
+            Scenario("impresion-incierta","Verificados 0 de 5");
+            Check(Directory.GetDirectories(prints).Length==priorOutputs && !Directory.GetFiles(prints).Any(),
+                "un asunto incorrecto, una conversación parcial, un archivo distinto, un cuerpo ajeno y una impresión bloqueada quedan pendientes");
             Go("Cerrar ventana web");
             Check(Wait(()=>Ui(()=>Desc(form).OfType<Button>().Any(b=>b.Text=="Abrir Outlook web" && b.Enabled)
                 && !ButtonFor("Exportar selección web").Enabled && !ButtonFor("Cerrar ventana web").Enabled),20),"la sesión dedicada se cierra desde la aplicación");

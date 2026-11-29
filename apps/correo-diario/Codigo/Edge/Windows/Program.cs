@@ -300,7 +300,10 @@ internal sealed partial class MainWindow : Form
         RefreshControls();
         try
         {
-            var info = await Task.Run(() =>
+            using var timeout=new CancellationTokenSource(TimeSpan.FromSeconds(6));
+            var info = webReader!=null && webSession?.Owns(window.Hwnd)==true
+                ? await webReader.InspectWebSelection(timeout.Token)
+                : await Task.Run(() =>
             {
                 window.Verify();
                 var visible = window.VisibleSelection();

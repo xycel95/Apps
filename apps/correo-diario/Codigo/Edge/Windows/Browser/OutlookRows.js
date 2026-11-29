@@ -6,6 +6,7 @@ function folderRows() {
     const mark='data-correo-lista', scrollMark='data-correo-scroll', prior='data-correo-antes', bound='data-correo-lectura';
     const tag=attribute=>'['+attribute+'="'+token+'"]';
     if (operation==="rows-clear") {
+        delete document.correoDiarioPrintPlan;
         for (const el of all(document,tag(mark))) delete el.correoDiarioGroup;
         for (const attribute of [mark,scrollMark,prior,bound,'data-correo-conversaciones']) for (const el of all(document,tag(attribute))) el.removeAttribute(attribute);
         return true;
@@ -239,6 +240,19 @@ function folderRows() {
         const original=arg.subjects || [], current=row?rowSubjects(row):[];
         return {found:!!row,strong:!!row && stableKey(row),same:!!row && witness(row)===arg.text,
             snapshot:original.length,common:original.filter(s=>current.some(t=>lower(t)===lower(s))).length};
+    }
+    if(operation==="rows-print-plan" || operation==="rows-print-current") {
+        if(!row || !activeInList(row) || selectionCount()>1 || rows.some(r=>r!==row && r!==parent && !r.contains(row) && checked(r))) return null;
+        if(operation==="rows-print-current") {
+            const job=document.correoDiarioPrintPlan;
+            return job?.row===row && boundPrintCard() ? job.title : null;
+        }
+        const plan=bindPrintRow(row,token,prior,arg.before,!!arg.before && screenStamp()===arg.before);
+        if(plan && arg.alreadyVisible) {
+            const subject=subjectKey(document.correoDiarioPrintPlan.title);
+            if(!stableKey(row) || rows.some(r=>r!==row && rowSubjects(r).some(t=>subjectKey(t)===subject))) return null;
+        }
+        return plan;
     }
     if(operation==="rows-before") return screenStamp();
     if(operation==="rows-plan") return visibleMemberPlan();

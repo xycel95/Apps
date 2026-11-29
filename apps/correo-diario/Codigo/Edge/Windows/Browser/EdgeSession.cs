@@ -142,6 +142,7 @@ internal sealed class EdgeSession : IAsyncDisposable
     internal Task Escape(CancellationToken ct) => Command(HttpMethod.Post,"/actions",new {
         actions=new[] {new {type="key",id="correo-teclado",actions=new[] {new {type="keyDown",value="\uE00C"},new {type="keyUp",value="\uE00C"}}}}
     },ct);
+    internal bool Owns(IntPtr window) => job!=null && !Invalid && BackgroundWindow.Owns(job,window);
     internal void SendToBackground(CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

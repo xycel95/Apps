@@ -163,6 +163,22 @@ internal sealed partial class OutlookSelection
     private async Task<string[]?> OpenSelectedRow(string token, WebRow row, int count, JsonElement context, CancellationToken ct)
     {
         var args=RowArgs(token,row,count);
+        // Expanding a folder row can also open its message. Avoid reopening the same
+        // conversation if Outlook already shows that exact selected row and a unique subject.
+        if(context.GetProperty("group").GetBoolean() && !row.AlreadyOpen && !selectionUntouched)
+        {
+            activeRow=context;
+            paneMember=null;
+            string ticket=Guid.NewGuid().ToString("N");
+            var displayed=await Run("rows-print-plan",new {token,row.Key,row.ParentKey,ticket,alreadyVisible=true},ct);
+            if(displayed.ValueKind==JsonValueKind.Array)
+            {
+                var keys=displayed.Deserialize<string[]>(Json)!;
+                paneMember=keys[0];
+                try { if(await HasPrintCommand(ct)) return keys; }
+                finally { paneMember=null; }
+            }
+        }
         if(row.AlreadyOpen)
         {
             activeRow=context;
@@ -183,11 +199,27 @@ internal sealed partial class OutlookSelection
         var timer=Stopwatch.StartNew();
         var stable=Stopwatch.StartNew();
         string reason="cargando",last="";
-        bool attemptedHeader=false;
+        bool attemptedHeader=false,printChecked=false;
+        string ticket=Guid.NewGuid().ToString("N");
         string[]? previous=null;
         while(timer.Elapsed<TimeSpan.FromSeconds(10))
         {
             ct.ThrowIfCancellationRequested();
+            if(!printChecked && paneMember==null)
+            {
+                var candidate=await Run("rows-print-plan",new {token,row.Key,row.ParentKey,before,ticket},ct);
+                if(candidate.ValueKind==JsonValueKind.Array)
+                {
+                    var keys=candidate.Deserialize<string[]>(Json)!;
+                    paneMember=keys[0];
+                    try
+                    {
+                        if(await HasPrintCommand(ct)) return keys;
+                        printChecked=true;
+                    }
+                    finally { paneMember=null; }
+                }
+            }
             reason=(await Run("rows-ready",new {token,row.Key,row.ParentKey,before,bind=true},ct)).GetString()!;
             if(reason=="listo") return null;
             if(reason!=last) { stable.Restart(); last=reason; previous=null; }
@@ -212,6 +244,12 @@ internal sealed partial class OutlookSelection
     private async Task UsePaneMember(string token, WebRow row, string[] expected, CancellationToken ct)
     {
         var args=new {token,row.Key,row.ParentKey};
+        if(row.PanelKey?.StartsWith("imprimir:",StringComparison.Ordinal)==true)
+        {
+            paneMember=row.PanelKey;
+            if((await Run("rows-print-current",args,ct)).ValueKind!=JsonValueKind.String) throw Fault("impresion-identidad");
+            return;
+        }
         var plan=await Run("rows-plan",args,ct);
         if(plan.ValueKind!=JsonValueKind.Array || !expected.SequenceEqual(plan.Deserialize<string[]>(Json)!)) throw Fault("cambio-hilo");
         paneMember=row.PanelKey;

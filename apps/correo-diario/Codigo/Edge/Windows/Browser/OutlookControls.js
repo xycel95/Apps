@@ -33,7 +33,7 @@ function outlookControls() {
         const e=document.querySelector(tagged(mark));return !!e && e.getAttribute('aria-expanded')==='true';
     }
     if(operation==="file-start" || operation==="file-action") {
-        const v=view();if(!v || arg.dialog && !preview) return fail("cambio-mensaje");
+        const v=paneMember?.startsWith('imprimir:')?printView():view();if(!v || arg.dialog && !preview) return fail("cambio-mensaje");
         const card=resolveTile(attachmentCards(v));
         if(!card || mailCard(card)) return fail("cambio-adjunto");
         if(operation==="file-start") {

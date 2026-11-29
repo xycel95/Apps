@@ -20,7 +20,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
 {
     private readonly EdgeSession edge = session;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string Page = LoadScript("OutlookPage.js") + "\n" + LoadScript("OutlookRows.js") + "\n" + LoadScript("OutlookReading.js") + "\n" + LoadScript("OutlookControls.js");
+    private static readonly string Page = LoadScript("OutlookPage.js") + "\n" + LoadScript("OutlookRows.js") + "\n" + LoadScript("OutlookReading.js") + "\n" + LoadScript("OutlookControls.js") + "\n" + LoadScript("OutlookPrint.js");
     private int expectedDraft;
     private string? paneMember;
     private string? fileToken;
@@ -65,6 +65,11 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         "descarga" => "Outlook no ofrece Descargar para este adjunto. Puede ser un vínculo o un archivo protegido.",
         "descarga-incierta" => "Edge no ha entregado el adjunto identificable en la carpeta temporal. Comprueba la configuración de descargas del equipo.",
         "adjunto-correo" => "El propio mensaje contiene otro correo adjunto que requiere revisión.",
+        "impresion-bloqueada" => "La impresión a PDF está deshabilitada en Outlook o en la configuración de Edge.",
+        "impresion-hoja" or "impresion-origen" => "Outlook no entregó una hoja de impresión identificable para este mensaje.",
+        "impresion-identidad" or "impresion-cabecera" => "La hoja impresa no confirma el asunto, la dirección o la fecha del mensaje seleccionado.",
+        "impresion-adjuntos" => "Los nombres o el número de adjuntos de la hoja impresa no coinciden con los del mensaje.",
+        "impresion-imagen" or "impresion-contenido" or "impresion-tamano" => "Edge no pudo reproducir íntegramente la hoja de Outlook.",
         "pdf-texto" => "El texto extraído del PDF no coincide con el mensaje mostrado por Outlook.",
         "pdf-imagen" => "El PDF no contiene todas las imágenes que muestra Outlook.",
         "cambio-mensaje" => "La vista del mensaje cambió durante la exportación.",
@@ -79,6 +84,14 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         var result = await edge.Evaluate(Page, [origin, operation, args, (object?)activeRow ?? new {}, (object?)paneMember ?? "",fileToken ?? "",(object?)nativeProof ?? false], ct);
         if (result.ValueKind == JsonValueKind.Object && result.TryGetProperty("error", out var code)) throw Fault(code.GetString()!);
         return result;
+    }
+    internal async Task<(int Visible,int Marked,int? Total)> InspectWebSelection(CancellationToken ct)
+    {
+        var url=await edge.Current(ct);
+        var reply=await edge.Evaluate(Page,[url.IsFile?"null":url.GetLeftPart(UriPartial.Authority),"selection-summary",new {},new {},"","",""],ct);
+        if(!reply.TryGetProperty("visible",out var visible)) throw Fault("seleccion");
+        int total=reply.GetProperty("total").GetInt32(), marked=reply.GetProperty("marked").GetInt32();
+        return (visible.GetInt32(),marked,total>0?total:marked==1?1:null);
     }
     internal Task InspectOpenPanel(DiagnosticLog log,CancellationToken ct) =>
         RecordPanel("lectura directa",Guid.NewGuid().ToString("N"),log,ct,true);
@@ -481,6 +494,19 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                         await Click("card",new {index,count=state.Count,key=state.Keys[index]},"acciones-correo",ct);
                         await Click("menu",new {type="preview"},"preview",ct);
                         opened=true;
+                    }
+                    if(direct && paneMember?.StartsWith("imprimir:",StringComparison.Ordinal)==true)
+                    {
+                        phase="Imprimir el mensaje desde Outlook";
+                        fileToken=Guid.NewGuid().ToString("N");
+                        staging=MessageFolders.CreateStage(root);
+                        var printed=await ExportPrinted(staging,token,queue[index],log,ct);
+                        ct.ThrowIfCancellationRequested();
+                        MessageFolders.Publish(staging,root,printed.Folder,ct);
+                        attachments+=printed.Files;
+                        saved++;
+                        processed=index+1;
+                        continue;
                     }
                     phase="Leer cuerpo y adjuntos en Outlook";
                     fileToken=Guid.NewGuid().ToString("N");

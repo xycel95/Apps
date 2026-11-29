@@ -1,10 +1,12 @@
-CORREODIARIO PARA EDGE 0.8.8 · WINDOWS X64
+CORREODIARIO PARA EDGE 0.8.9 · WINDOWS X64
 
 Exportar una selección desde Edge
 
 1. En CorreoDiario, elige la carpeta de destino y pulsa Abrir Outlook web. Si tu organización lo solicita, identifica tu cuenta en esa ventana de Microsoft Edge.
 2. En esa ventana de Edge, abre la carpeta y marca los mensajes que quieras. Para un solo correo también puedes abrirlo en el panel de lectura. Vuelve a CorreoDiario y pulsa Exportar selección web.
 3. Deja abierta la ventana de exportación. Puedes seguir trabajando en otra pestaña o aplicación mientras CorreoDiario procesa los mensajes en segundo plano. Al terminar, pulsa Abrir resultado.
+
+Cuando Outlook ofrece Imprimir en el menú del propio mensaje, CorreoDiario utiliza la hoja de Outlook para generar Correo.pdf en segundo plano. Lee la dirección en Desde, la fecha con hora y el asunto de esa hoja. Comprueba que el texto ha llegado al PDF y contrasta los adjuntos anunciados con los archivos descargados.
 
 Cada correo verificado tiene una carpeta directamente en el destino elegido, por ejemplo 2026-11-28_09.35_remitente@example.test_Solicitud. El nombre usa el día y la hora del correo, la dirección del remitente y el asunto. Dentro están Correo.pdf y los adjuntos con sus nombres. Si dos nombres coinciden, se añade un número entre paréntesis para conservar ambos archivos o carpetas.
 

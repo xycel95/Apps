@@ -28,16 +28,21 @@ internal static class BackgroundWindow
             if(!IsWindowVisible(hwnd) || GetWindow(hwnd,4)!=IntPtr.Zero) return true; // GW_OWNER
             var name=new StringBuilder(64);
             if(GetClassName(hwnd,name,name.Capacity)==0 || name.ToString()!="Chrome_WidgetWin_1") return true;
-            GetWindowThreadProcessId(hwnd,out var pid);
-            var process=OpenProcess(0x1000,false,pid); // PROCESS_QUERY_LIMITED_INFORMATION
-            if(process==IntPtr.Zero) return true;
-            try { if(IsProcessInJob(process,job,out var belongs) && belongs) candidates.Add(hwnd); }
-            finally { CloseHandle(process); }
+            if(Owns(job,hwnd)) candidates.Add(hwnd);
             return true;
         },IntPtr.Zero);
         if(candidates.Count!=1)
             throw new WebExportException("ventana-del-lote","Deja abierta una sola ventana de Edge de CorreoDiario y vuelve a exportar.");
         return candidates[0];
+    }
+
+    internal static bool Owns(DriverJob job,IntPtr hwnd)
+    {
+        GetWindowThreadProcessId(hwnd,out var pid);
+        var process=OpenProcess(0x1000,false,pid);
+        if(process==IntPtr.Zero) return false;
+        try { return IsProcessInJob(process,job,out var belongs) && belongs; }
+        finally { CloseHandle(process); }
     }
 
     internal static void ShowForUser(DriverJob job)

@@ -292,6 +292,7 @@ if(operation==="proof-clear") {
     return true;
 }
 if(operation==="proof-bound") return !!selectedCard()?.verified;
+if(operation.startsWith("sheet-")) return outlookPrint();
 if(operation==="probe-panel") return paneReport();
 if(operation.startsWith("details-") || operation.startsWith("file-") || operation.startsWith("sender-") || operation==="metadata" || operation==="control-clear") return outlookControls();
 if(operation.startsWith("rows-")) return folderRows();
@@ -303,9 +304,19 @@ if(operation==="state") {
     if(editor) return {kind:"compose",count:lists(document).reduce((n,l)=>n+options(l).length,0),keys:[]};
     const count=selectionCount();
     if(count>1) return {kind:"selection",count,keys:[]};
+    if(printControls() && all(document,'[role="option"][aria-selected="true"],[role="row"][aria-selected="true"],[role="listitem"][aria-selected="true"]').some(e=>display(e) && !withinContent(e) && !e.closest(mailRegion))) return {kind:"open-row",count:1,keys:[]};
     const layout=readingLayout();
     const more=layout.groups.length>0 && [...memberCounts(layout.groups,layout.scope).total].some(n=>n>1);
     return {kind:view() && !more?"single":layout.groups.length>1 || more?"open-row":"empty",count,keys:[]};
+}
+if(operation==="selection-summary") {
+    const roots=all(document,'[role="listbox"],[role="list"],[role="grid"],[role="treegrid"]').filter(r=>display(r) && !withinContent(r) &&
+        /lista de (mensajes|correos|conversaciones)|message list|conversation list/i.test(accessibleName(r)));
+    if(roots.length!==1) return fail('seleccion');
+    const rows=all(roots[0],'[role="option"],[role="row"],[role="listitem"],[role="treeitem"]').filter(r=>display(r));
+    const marked=rows.filter(r=>r.matches('[aria-selected="true"],[data-is-selected="true"],[aria-checked="true"]') ||
+        !!r.querySelector('[role="checkbox"][aria-checked="true"],input[type="checkbox"]:checked')).length;
+    return {visible:rows.length,marked,total:selectionCount()};
 }
 if(operation==="forward") {
     if(editor || preview || selectionCount()!==arg.count) return fail("cambio-seleccion");
