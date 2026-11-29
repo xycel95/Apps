@@ -126,7 +126,7 @@ function printWitness(item) {
     const date=dates.size===1?[...dates][0]:'';
     const id=messageItemId(item.area) || messageItemId(item.header.closest('[data-item-id],[data-itemid],[data-message-id]')) || '';
     const texts=item.parts.map(b=>clean(b.innerText).normalize('NFKC'));
-    return {key:JSON.stringify([id,sender,date,texts]),strong:!!(id || sender && date) && texts.some(Boolean),date};
+    return {key:JSON.stringify([id,sender,date,texts]),strong:!!(id || sender && date) && texts.some(Boolean),sender,date};
 }
 function boundPrintCard() {
     const job=document.correoDiarioPrintPlan;
@@ -213,10 +213,23 @@ function outlookPrint() {
         if(items.length!==1 || items[0].closest('[disabled],[aria-disabled="true"]')) return fail('impresion-bloqueada');
         return {offered:true,element:items[0]};
     }
-    if(operation==='sheet-arm') {armPrintDocument(capture);return true;}
+    if(operation==='sheet-arm') {
+        const witnesses=job.items.map(printWitness),current=printWitness(item);
+        capture.sender=current.sender;capture.date=current.date;
+        capture.unique=!!job.provider && !!current.sender && !!current.date &&
+            witnesses.filter(w=>w.sender===current.sender && w.date===current.date).length===1;
+        capture.title=job.title;capture.names=arg.names || [];
+        armPrintDocument(capture);return true;
+    }
+    if(operation==='sheet-complete-body') return capture.completeBody?.(item) || false;
+    if(operation==='sheet-numbers') return capture.numbers?.() || 0;
+    if(operation==='sheet-flow') return capture.flow?.() || false;
     if(operation==='sheet-result') {
-        const state=capture.result?.();
-        return state && !state.error?{...state,body:item.parts.map(p=>p.innerText),cardDate:printWitness(item).date}:state || null;
+        const state=capture.result?.(item);
+        if(!state || state.error) return state || null;
+        const evidence=item.parts.map(p=>printTextRuns(p,true));
+        return {...state,body:evidence.flatMap(p=>p.runs),controls:evidence.reduce((n,p)=>n+p.controls,0),
+            cardDate:capture.date,cardSender:capture.sender,uniqueCard:capture.unique};
     }
     if(operation==='sheet-check') return job.title;
     return fail('impresion');
@@ -226,7 +239,7 @@ function outlookPrint() {
 // browser-generated print document in memory and render it with WebDriver's PDF output.
 function armPrintDocument(job) {
     const undo=[], owned=new Set(), restores=new WeakMap();
-    let output=null, error=null, host=null, style=null, stopped=false;
+    let output=null, error=null, host=null, style=null, stopped=false, preview=null;
     const proto=HTMLIFrameElement.prototype;
     const windowProp=Object.getOwnPropertyDescriptor(proto,'contentWindow');
     const documentProp=Object.getOwnPropertyDescriptor(proto,'contentDocument');
@@ -256,29 +269,35 @@ function armPrintDocument(job) {
             const skipped=new Set('script style link meta title base noscript template'.split(' '));
             const styles='display visibility font-family font-size font-weight font-style color background-color text-align text-decoration-line text-indent line-height white-space vertical-align direction unicode-bidi flex-direction flex-wrap justify-content align-items align-self gap grid-template-columns grid-template-rows object-fit border-collapse border-spacing border-top border-right border-bottom border-left padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left list-style-type break-before break-after break-inside'.split(' ');
             let nodes=0;
-            const imgSources=new Set();
+
             function copy(el) {
                 if(++nodes>120000) throw Error('impresion-tamano');
                 if(el.nodeType===3) return document.createTextNode(el.textContent);
                 if(el.nodeType!==1 || skipped.has(el.localName)) return null;
                 if(['iframe','object','embed','canvas','video'].includes(el.localName)) throw Error('impresion-contenido');
-                const css=doc.defaultView.getComputedStyle(el);
-                if(el.hidden || css.display==='none' || css.visibility==='hidden') return null;
+                const css=el.ownerDocument.defaultView.getComputedStyle(el);
+                if(el.hidden || css.display==='none' || css.visibility==='hidden' || css.opacity==='0') return null;
                 if(el.localName==='svg') {
                     // Only static vector artwork. Reject external references or active SVG content.
-                    if(el.querySelector('script,foreignObject,use,image,style,a') || [...el.querySelectorAll('*'),el].some(n=>[...n.attributes].some(a=>a.name.startsWith('on') || /url\(\s*(?!#)/i.test(a.value)))) throw Error('impresion-imagen');
+                    if(el.querySelector('script,foreignObject,image,style,a') || [...el.querySelectorAll('use')].some(u=>{
+                        const href=u.getAttribute('href') || u.getAttributeNS('http://www.w3.org/1999/xlink','href') || '';
+                        return !/^#[A-Za-z_][\w.:-]*$/.test(href) || ![...el.querySelectorAll('[id]')].some(n=>n.id===href.slice(1));
+                    }) || [...el.querySelectorAll('*'),el].some(n=>[...n.attributes].some(a=>a.name.startsWith('on') || /url\(\s*(?!#)/i.test(a.value)))) throw Error('impresion-imagen');
                     const img=document.createElement('img');img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(el));
                     img.style.width=css.width;img.style.height=css.height;return img;
                 }
                 const dest=document.createElement(allowed.has(el.localName)?el.localName:'div');
+                if(el.matches('button,[role="button"]') && readerOnlyControl(el)) dest.setAttribute('data-cd-reader-control','');
                 for(const name of styles) dest.style.setProperty(name,css.getPropertyValue(name));
+                if(el.matches('ol,li')) for(const attr of ['start','reversed','value']) if(el.hasAttribute(attr)) dest.setAttribute(attr,el.getAttribute(attr));
                 if(['td','th'].includes(el.localName)) for(const attr of ['rowspan','colspan']) if(el.hasAttribute(attr)) dest.setAttribute(attr,el.getAttribute(attr));
                 if(el.localName==='img') {
-                    if(!el.complete || !el.naturalWidth) throw Error('impresion-imagen');
+                    if(!imageShown(el)) return null;
+                    // Outlook can call print while its detached iframe is still decoding images.
+                    // Let the copy finish decoding the same source inside our print sheet.
                     const src=el.currentSrc || el.src;
                     if(!/^(?:https?:|blob:|data:image\/)/i.test(src)) throw Error('impresion-imagen');
-                    dest.src=src;dest.alt=el.alt;dest.style.width=css.width;dest.style.height=css.height;dest.style.maxWidth='100%';
-                    if(!/^(?:data:image\/svg\+xml)|\.svg(?:$|[?#])/i.test(src)) imgSources.add(src);
+                    dest.src=src;dest.alt=el.alt;dest.style.width=css.width==='0px'?'auto':css.width;dest.style.height=css.height==='0px'?'auto':css.height;dest.style.maxWidth='100%';
                 }
                 for(const child of el.childNodes) {const n=copy(child);if(n) dest.append(n);}
                 return dest;
@@ -294,7 +313,7 @@ function armPrintDocument(job) {
             style.textContent='#'+host.id+'{position:absolute!important;left:-100000px!important;top:0!important;width:190mm!important;pointer-events:none!important;color:#111;background:white}'+
                 '@media print{html,body{display:block!important;position:static!important;height:auto!important;overflow:visible!important;margin:0!important;padding:0!important}body>*:not(#'+host.id+'){display:none!important}#'+host.id+'{display:block!important;position:static!important;width:auto!important;height:auto!important;overflow:visible!important;visibility:visible!important}}';
             document.head.append(style);
-            output={sheet,doc,images:imgSources.size,language:doc.documentElement.lang || document.documentElement.lang || 'es'};
+            output={sheet,copy,language:doc.documentElement.lang || document.documentElement.lang || 'es'};
         } catch(ex) {error=/^impresion-/.test(ex.message)?ex.message:'impresion-hoja';}
     }
     function replace(obj,key,value) {
@@ -341,16 +360,83 @@ function armPrintDocument(job) {
         if(address.href!=='about:blank') frame.src=address.href;
         return w;
     });
-    job.result=()=>{
+    job.result=item=>{
         if(!output && !error) {
+            // A blank print popup can acquire its headers long before Outlook fills its body.
+            // Prefer the native print signal. A preview which issues no signal must be complete
+            // and stable across polls, including every visible text run in this specific card.
             for(const f of owned) try {
                 const d=windowProp.get.call(f)?.document;
-                if(d?.readyState==='complete' && d.body && /(?:Desde|From|De)/i.test(d.body.textContent) && /(?:Fecha|Date|Sent)/i.test(d.body.textContent) &&
-                    /(?:Para|To)/i.test(d.body.textContent) && /@/.test(d.body.textContent)) {captureSheet(d);break;}
+                if(d?.readyState!=='complete' || !d.body) continue;
+                const raw=d.body.innerText;
+                const pack=t=>clean(t).normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+                if(!raw || !/@/.test(raw) || !/(?:Fecha|Date|Sent)/i.test(raw)) continue;
+                const runs=item.parts.flatMap(p=>printTextRuns(p,true).runs);
+                const key=pack(raw);
+                if(job.names.some(n=>!key.includes(pack(n)))) continue;
+                if(item.parts.some(p=>[...p.querySelectorAll('img')].some(imageShown)) && ![...d.images].some(imageShown)) continue;
+                let offset=0;
+                if(!runs.length || !runs.every(t=>{const v=pack(t),i=key.indexOf(v,offset);if(i<0) return false;offset=i+v.length;return true;})) continue;
+                if([...d.images].some(im=>imageShown(im) && (!im.complete || !im.naturalWidth))) continue;
+                if(preview?.doc!==d || preview.raw!==raw) {preview={doc:d,raw,since:performance.now()};continue;}
+                if(performance.now()-preview.since>=800) {captureSheet(d);break;}
             } catch{}
         }
         if(error) return fail(error);
-        if(!output || document.fonts.status==='loading' || [...output.sheet.querySelectorAll('img')].some(i=>!i.complete || !i.naturalWidth)) return null;
-        return {text:output.sheet.innerText,images:output.images,language:output.language};
+        if(!output || document.fonts.status==='loading') return null;
+        const sheet=output.sheet,imgs=[...sheet.querySelectorAll('img')].filter(imageShown);
+        if(imgs.some(i=>!i.complete)) return null;
+        if(imgs.some(i=>!i.naturalWidth)) return fail('impresion-imagen');
+        if(!output.evidence) {
+            const boundary=printHeaderBoundary(sheet,job.names,job.title);
+            const follows=e=>boundary && !boundary.contains(e) && !!(boundary.compareDocumentPosition(e)&Node.DOCUMENT_POSITION_FOLLOWING);
+            const nativeImgs=imgs.filter(follows);
+            const originals=item.parts.flatMap(p=>[...p.querySelectorAll('img')].filter(imageShown));
+            const imageKeys=new Map(),key=i=>{if(!imageKeys.has(i)) imageKeys.set(i,printedImageKey(i));return imageKeys.get(i);};
+            // URL aliases and repeated signatures can paint as a single PDF image resource.
+            const rasters=imgs.filter(i=>!/^data:image\/svg\+xml|\.svg(?:[?#]|$)/i.test(i.currentSrc || i.src));
+            const images=new Set(rasters.map(key)).size;
+            const nativeKeys=nativeImgs.map(key),readerKeys=originals.map(key);
+            const containsImages=(a,b)=>{const pool=[...b];return a.every(k=>{const at=pool.indexOf(k);if(at<0)return false;pool.splice(at,1);return true;});};
+            output.boundary=boundary;
+            output.evidence={images,nativeRuns:boundary?printTextRuns(sheet,false,boundary).runs:null,
+                prelude:boundary?printTextRuns(sheet,false,boundary,false).runs.join(' '):null,
+                readerImages:readerKeys.length,bodyImagesConfirmed:!!boundary && containsImages(readerKeys,nativeKeys),
+                canRestoreImages:!!boundary && containsImages(nativeKeys,readerKeys)};
+        }
+        return {text:sheet.innerText,language:output.language,...output.evidence};
+    };
+    job.completeBody=item=>{
+        if(!output?.boundary || !output.evidence?.canRestoreImages || output.rebuilt) return false;
+        const box=document.createElement('div');
+        for(const part of item.parts) {
+            const content=output.copy(part);
+            if(!content) return false;
+            for(const e of content.querySelectorAll('[data-cd-reader-control]')) e.remove();
+            box.append(content);
+        }
+        const tail=document.createRange();tail.selectNodeContents(output.sheet);tail.setStartAfter(output.boundary);
+        tail.deleteContents();output.sheet.append(box);output.rebuilt=true;output.evidence=null;
+        return true;
+    };
+    job.numbers=()=>{
+        if(!output || output.numbered) return 0;
+        output.numbered=true;
+        const n=materializePrintNumbers(output.sheet);
+        if(n) output.evidence=null;
+        return n;
+    };
+    job.flow=()=>{
+        if(!output || output.flowed) return false;
+        // Edge can clip a positioned column or paint text in a different order from
+        // the native print document. Reflow that same document only after a failed PDF check.
+        const css=document.createElement('style');
+        css.textContent='article *{position:static!important;float:none!important;overflow:visible!important;max-height:none!important;column-count:auto!important;column-width:auto!important;transform:none!important;text-overflow:clip!important;order:0!important}'+
+            'article [data-cd-linear]{display:block!important;width:auto!important;height:auto!important}';
+        for(const el of output.sheet.querySelectorAll('*')) {
+            const cs=getComputedStyle(el);
+            if(/flex|grid/.test(cs.display) || /absolute|fixed/.test(cs.position) || cs.columnCount!=='auto') el.setAttribute('data-cd-linear','');
+        }
+        output.sheet.getRootNode().append(css);output.flowed=true;output.evidence=null;return true;
     };
 }

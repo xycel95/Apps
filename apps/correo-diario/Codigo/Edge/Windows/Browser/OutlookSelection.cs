@@ -20,7 +20,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
 {
     private readonly EdgeSession edge = session;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly string Page = LoadScript("OutlookPage.js") + "\n" + LoadScript("OutlookRows.js") + "\n" + LoadScript("OutlookReading.js") + "\n" + LoadScript("OutlookControls.js") + "\n" + LoadScript("OutlookPrint.js");
+    private static readonly string Page = LoadScript("OutlookPage.js") + "\n" + LoadScript("OutlookRows.js") + "\n" + LoadScript("OutlookReading.js") + "\n" + LoadScript("OutlookControls.js") + "\n" + LoadScript("OutlookPrint.js") + "\n" + LoadScript("PrintContent.js");
     private int expectedDraft;
     private string? paneMember;
     private string? fileToken;
@@ -624,8 +624,15 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         }
         if(saved!=total || cancelled || problem!=null)
         {
-            for(int i=processed;i<total;i++) pending.Add($"{i+1}. Pendiente");
-
+            if(processed<total)
+            {
+                log.Event("Interrupción del lote",$"verificados {saved} · intentados con error {pending.Count} · sin terminar {total-processed}");
+                for(int i=processed;i<total;i++)
+                {
+                    string label=direct && i<queue.Count?queue[i].Text:$"Correo {i+1}";
+                    pending.Add($"{i+1}. {label} · Sin terminar");
+                }
+            }
         }
         if(saved==total && problem==null) expectedDraft=0;
         if(reasons.Count>0) log.Event("Pendientes del lote",string.Join(" · ",reasons.Select(p=>$"{p.Key} {p.Value}")));

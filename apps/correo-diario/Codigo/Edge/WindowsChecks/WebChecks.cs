@@ -639,6 +639,36 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(png.SequenceEqual(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFUlEQVR4nGPYx6BxwkaDAUhpuJ0AAB14BC+fQndGAAAAAElFTkSuQmCC")) &&
                 Directory.GetDirectories(retried).Length==8 && Directory.GetFiles(retried,"*",SearchOption.AllDirectories).Length==12 &&
                 Directory.GetFiles(retried).Length==0,"ocho carpetas completas con cuatro adjuntos y una imagen descargada desde su miniatura");
+            var pairOutput=Directory.CreateDirectory(Path.Combine(sandbox,"dos-respuestas")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=pairOutput);
+            Scenario("impresion-dos","Verificados 2 de 2");
+            var pairFolders=Directory.GetDirectories(pairOutput).Order().ToArray();
+            Check(pairFolders.Length==2 && Directory.GetFiles(pairOutput).Length==0 &&
+                Directory.GetFiles(pairOutput,"*",SearchOption.AllDirectories).Length==3,
+                "una conversación abierta produce dos carpetas con dos PDF y un adjunto");
+            for(int index=0;index<2;index++)
+            {
+                int id=31+index;
+                Check(Path.GetFileName(pairFolders[index])==$"2026-11-20_12.{id}_autor{id}@example.test_Parte ficticio 1",
+                    $"la hoja identifica al remitente y la hora de la respuesta {id}");
+                using var file=PdfDocument.Open(Path.Combine(pairFolders[index],"Correo.pdf"));
+                var body=string.Join(" ",file.GetPages().Select(pg=>pg.Text));
+                if(index==0)
+                    Check(body.Contains("Apertura del texto original.") && body.Contains("Cierre de la primera respuesta.") &&
+                        body.Contains("Referencia que añade la vista de impresión.") && body.Contains("4.") && body.Contains("5.") && !body.Contains("Mostrar tamaño original") &&
+                        !body.Contains("47 euros") && file.GetPages().Sum(pg=>pg.NumberOfImages)>0,
+                        "la vista de impresión tardía conserva sus párrafos y su imagen");
+                else
+                    Check(body.Contains("Importe aprobado de 47 euros.") && body.Contains("Observación final") &&
+                        !body.Contains("Cierre de la primera respuesta.") && file.GetPages().Sum(pg=>pg.NumberOfImages)>0 &&
+                        File.ReadAllText(Path.Combine(pairFolders[index],"anexo de muestra.txt"))=="Contenido adjunto de prueba 32/anexo de muestra.txt",
+                        "la segunda respuesta conserva el párrafo omitido por Outlook y su propio adjunto");
+            }
+            Scenario("impresion-dos-inciertos","Verificados 0 de 2");
+            Go("Copiar diagnóstico");string pairReport=Clipboard.GetText();
+            Check(Directory.GetDirectories(pairOutput).Length==2 && pairReport.Contains("Comparar cuerpo impreso") &&
+                !pairReport.Contains("Importe aprobado") && !pairReport.Contains("example.test"),
+                "un cuerpo de otro mensaje y una cifra contradictoria quedan pendientes con un diagnóstico sin contenido");
             var large=Directory.CreateDirectory(Path.Combine(sandbox,"impresion-virtual")).FullName;
             form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=large);
             Navigate("impresion-virtual");Go("Exportar selección web");

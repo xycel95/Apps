@@ -3,13 +3,13 @@
 <div id="folder" role="listbox" aria-label="Lista de mensajes"></div><div id="state" role="status"></div><main id="ReadingPaneContainerId"></main>
 <script>
 const folder=document.querySelector('#folder'),pane=document.querySelector('main'),state=document.querySelector('#state');
-const mode=new URLSearchParams(location.search).get('case'),bad=mode==='impresion-incierta',single=mode==='impresion-individual',virtual=mode==='impresion-virtual',count=virtual?106:single?1:bad?5:6;
+const mode=new URLSearchParams(location.search).get('case'),pair=mode==='impresion-dos'||mode==='impresion-dos-inciertos',conflict=mode==='impresion-dos-inciertos',bad=mode==='impresion-incierta',single=mode==='impresion-individual',virtual=mode==='impresion-virtual',count=virtual?106:single||pair?1:bad?5:6;
 const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFUlEQVR4nGPYx6BxwkaDAUhpuJ0AAB14BC+fQndGAAAAAElFTkSuQmCC';
 const samplePdf='JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5kb2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzQgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PC9Gb250PDwvaGVsdiA1IDAgUj4+Pj4KZW5kb2JqCgo0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveFswIDAgNTk1IDg0Ml0vUm90YXRlIDAvUmVzb3VyY2VzIDMgMCBSL1BhcmVudCAyIDAgUi9Db250ZW50c1s2IDAgUl0+PgplbmRvYmoKCjUgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhL0VuY29kaW5nL1dpbkFuc2lFbmNvZGluZz4+CmVuZG9iagoKNiAwIG9iago8PC9MZW5ndGggOTQvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnjaRccxCoAwDEbhPafIDWxq+gdBHAQXNyGbOAhaHHRw8fzWSR48+Oim3kk4lIQ1sllkv6g69vNhEfbMc6uKjNoSNiTsVhQDBIrVfitS+ecaYg1yt/hIg9NEL5/DF38KZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE2IDAwMDAwIG4gCjAwMDAwMDAwNjIgMDAwMDAgbiAKMDAwMDAwMDExNCAwMDAwMCBuIAowMDAwMDAwMTU1IDAwMDAwIG4gCjAwMDAwMDAyNjIgMDAwMDAgbiAKMDAwMDAwMDM1MSAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDcvUm9vdCAxIDAgUj4+CnN0YXJ0eHJlZgo1MTMKJSVFT0YK';
 const pending=mode==='impresion-pendientes';
 const subject=id=>pending&&id===1?'Caso de prueba con cita':pending&&id===2?'De archivo a consulta':'Parte ficticio '+id;
-const ids=n=>!bad && !virtual && n===2?[21,22,23]:[n];
-const filenames=k=>pending&&k===5?['imagen de muestra.png']:k===3?['archivo.pdf','lista.txt']:k===21||k===5||single?['resumen.txt']:[];
+const ids=n=>pair?[31,32]:!bad && !virtual && n===2?[21,22,23]:[n];
+const filenames=k=>pair&&k===32?['anexo de muestra.txt']:pending&&k===5?['imagen de muestra.png']:k===3?['archivo.pdf','lista.txt']:k===21||k===5||single?['resumen.txt']:[];
 const rows=[], actionMenus=new Set();let unsafeActions=0;
 function add(root,tag,text='',attrs={}) {const e=root.ownerDocument.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);e.textContent=text;root.append(e);return e;}
 function closeMenus(){for(const m of actionMenus)m.remove();actionMenus.clear();}
@@ -23,17 +23,34 @@ function paragraphs(k){if(pending&&k===1)return [];const a=['Contenido individua
 function cited(k){return 'Desde Persona anterior <anterior@example.test> Fecha 02/01/2023 07:00 Para Equipo. Respuesta citada '+k+'.';}
 function sheet(k,n) {
     let frame=null,w;
-    if(k===3 || k===22) w=window.open('','impresion','width=740,height=800');
+    if(k===3 || k===22 || pair) w=window.open('','impresion','width=740,height=800');
     else {frame=add(document.body,'iframe');frame.style.cssText='position:absolute;left:-9000px;width:700px';w=frame.contentWindow;}
     const d=w.document;d.open();d.write('<!doctype html><html lang="es"><head><title>Imprimir</title></head><body></body></html>');d.close();
     const root=d.body;
     add(root,'div','Outlook');add(root,'hr');add(root,'strong',(bad&&n===1?'Asunto equivocado':subject(n)));add(root,'hr');
     const table=add(root,'table');
-    for(const [label,value] of [['Desde','Remitente de prueba <autor'+k+'@example.test>'],['Fecha','Vie 20/11/2026 12:'+String(k%60).padStart(2,'0')],['Para','Equipo <destino@example.test>']]){
+    for(const [label,value] of [['Desde',(pair?'Persona de muestra '+k:'Remitente de prueba')+' <autor'+k+'@example.test>'],['Fecha','Vie 20/11/2026 12:'+String(k%60).padStart(2,'0')],['Para','Equipo <destino@example.test>']]){
         const r=add(table,'tr');add(r,'th',label);add(r,'td',value);
     }
     const names=filenames(k);
     if(names.length){add(root,'p',names.length+(names.length===1?' archivo adjunto':' archivos adjuntos')+' (256 KB)');add(root,'div',(bad&&n===3?['equivocado.txt']:names).join('; ')+';');}
+    if(pair) {
+        const finish=()=>{
+            if(k===31) {
+                add(root,'p',conflict?'Documento de otra conversación.':'Apertura del texto original.');
+                add(root,'p','Referencia que añade la vista de impresión.');
+                add(root,'p','Cierre de la primera respuesta.');
+                const checklist=add(root,'ol','',{start:'4'});add(checklist,'li','Primera fase.');add(checklist,'li','Segunda fase.');
+            } else add(root,'p',conflict?'Importe aprobado de 471 euros.':'Importe aprobado de 47 euros.');
+            const logo=add(root,'img','',{src:image,width:'26',height:'26'});
+            const suffix=add(root,'img','',{src:image,width:'0',height:'0'});
+            if(k===31){const copy=add(root,'img','',{src:image+'#otra-direccion',width:'26',height:'26'});}
+            const sendToPrint=()=>{w.print();if(frame)frame.remove();else w.close();};
+            if(k===31)sendToPrint();else logo.decode().then(sendToPrint,sendToPrint);
+        };
+        if(k===31)setTimeout(finish,1250);else finish();
+        return;
+    }
     for(const p of paragraphs(bad&&n===4?82:k))add(root,'p',p);
     if(k===1||k===5||k===6)add(root,'blockquote',cited(k));
     if(k===21)add(root,'p','Segundo segmento del mismo mensaje.');
@@ -86,7 +103,19 @@ function show(n) {
         };
         const addr=add(card,'div');add(addr,'h3','Para: Equipo');add(addr,'time','20/11/2026 12:'+String(k%60).padStart(2,'0'));
         for(const file of filenames(k))tile(card,k,file);
-        body(card,paragraphs(k));
+        if(pair) {
+            const doc=body(card,[]);
+            if(k===31) {
+                add(doc,'p','Apertura del texto original.');
+                add(doc,'button','Mostrar tamaño original',{'aria-label':'Mostrar tamaño original'});
+                add(doc,'p','Cierre de la primera respuesta.');
+                const checklist=add(doc,'ol','',{start:'4'});add(checklist,'li','Primera fase.');add(checklist,'li','Segunda fase.');
+            } else {
+                add(doc,'p','Importe aprobado de 47 euros.');
+                add(doc,'p','Observación final que también debe aparecer en el PDF.');
+            }
+            add(doc,'img','',{src:image,width:'26',height:'26'});
+        } else body(card,paragraphs(k));
         if(k===21)body(card,['Segundo segmento del mismo mensaje.']);
         const bar2=add(card,'div','',{role:'toolbar'});add(bar2,'button','Responder');add(bar2,'button','Reenviar');
         if(k===1||k===5||k===6)body(add(card,'blockquote','',{class:'quote'}),[cited(k)]);
@@ -94,7 +123,7 @@ function show(n) {
 }
 function makeRow(n,parent) {
     const row=add(parent,'div','',{role:'option','aria-selected':'true','data-item-id':'seleccion-'+n,'aria-posinset':n});
-    if(pending && n===2){
+    if(pair || pending && n===2){
         row.removeAttribute('data-item-id');row.setAttribute('data-convid','conversacion-ficticia');
         const toggle=add(row,'button','⌄',{'aria-label':'Expandir la conversación','aria-expanded':'false'});
         toggle.onclick=e=>{e.stopPropagation();toggle.setAttribute('aria-expanded',String(toggle.getAttribute('aria-expanded')!=='true'));show(n);};
@@ -117,5 +146,5 @@ if(virtual) {
 } else for(let n=1;n<=count;n++) {
     const row=makeRow(n,folder);row.onclick=()=>show(n);
 }
-if(single)show(1);else state.textContent=count+' conversaciones seleccionadas';
+if(single || pair)show(1);else state.textContent=count+' conversaciones seleccionadas';
 </script>

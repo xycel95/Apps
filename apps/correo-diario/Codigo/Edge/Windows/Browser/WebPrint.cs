@@ -9,8 +9,10 @@ namespace CorreoDiario.EdgeApp;
 
 internal sealed partial class OutlookSelection
 {
-    private sealed record PrintSheet(string Text,int Images,string Language,string[] Body,string? CardDate);
-    private sealed record PrintHeader(string Subject,string Address,DateTime Time);
+    private sealed record PrintSheet(string Text,int Images,string Language,string[] Body,string? CardDate,
+        string? CardSender,bool UniqueCard,string[]? NativeRuns,string? Prelude,int Controls,int ReaderImages,
+        bool BodyImagesConfirmed,bool CanRestoreImages);
+    private sealed record PrintHeader(string Subject,string Address,DateTime Time,bool NeedsBody);
 
     private static void CheckPdfPolicy()
     {
@@ -61,7 +63,27 @@ internal sealed partial class OutlookSelection
         finally { await ClearSheet(token,true); }
     }
 
-    private static PrintHeader ReadPrintHeader(PrintSheet sheet,string selected,WebFile[] files)
+    // Ignore line wrapping and directional marks; keep punctuation, signs, numbers and accents.
+    private static string PrintText(string value) => Regex.Replace(LayoutText(value.Normalize(System.Text.NormalizationForm.FormKC))
+        .Replace("\u00ad","").Replace("\uFE0F","").Replace("\uFE0E",""),@"[\s\p{Co}]","").ToLowerInvariant();
+
+    private static int MatchedRuns(IEnumerable<string> runs,string text)
+    {
+        string target=PrintText(text);
+        int cursor=0,matched=0;
+        foreach(string run in runs)
+        {
+            string value=PrintText(run);
+            if(value.Length==0) continue;
+            int at=target.IndexOf(value,cursor,StringComparison.Ordinal);
+            if(at<0) break;
+            cursor=at+value.Length;
+            matched++;
+        }
+        return matched;
+    }
+
+    private static PrintHeader ReadPrintHeader(PrintSheet sheet,string selected,WebFile[] files,DiagnosticLog? log=null,bool allowRecovery=false)
     {
         // Outlook's own header precedes the body. A second From/Date in a quoted reply is never a source.
         string text=LayoutText(sheet.Text);
@@ -89,27 +111,47 @@ internal sealed partial class OutlookSelection
             !string.Equals(sender.Address,addresses[0],StringComparison.OrdinalIgnoreCase)) throw Fault("impresion-cabecera");
         var language=match.Groups["dateLabel"].Value.Equals("Fecha",StringComparison.OrdinalIgnoreCase)?"es-ES":sheet.Language;
         var time=MessageTime(match.Groups["date"].Value,language) ?? throw Fault("fecha-del-correo");
-        if(!string.IsNullOrWhiteSpace(sheet.CardDate) && MessageTime(sheet.CardDate,language) is DateTime cardTime &&
-            (time.Date!=cardTime.Date || time.Hour!=cardTime.Hour || time.Minute!=cardTime.Minute)) throw Fault("impresion-fecha");
+        var cardTime=string.IsNullOrWhiteSpace(sheet.CardDate)?null:MessageTime(sheet.CardDate,language);
+        if(cardTime is DateTime when && (time.Date!=when.Date || time.Hour!=when.Hour || time.Minute!=when.Minute))
+            throw Fault("impresion-fecha");
+        bool independentIdentity=sheet.UniqueCard && cardTime.HasValue && !string.IsNullOrWhiteSpace(sheet.CardSender) &&
+            (PrintText(sheet.CardSender)==PrintText(sender.Name??"") || LayoutText(sheet.CardSender).Equals(sender.Address,StringComparison.OrdinalIgnoreCase));
         string rest=LayoutText(text[match.Length..]);
-        int headerEnd=rest.Length;
-        var bodySeen=false;
-        foreach(var part in sheet.Body.Select(LayoutText).Where(x=>x.Length>0))
+        var runs=sheet.Body.Where(t=>PrintText(t).Length>0).ToArray();
+        var native=sheet.NativeRuns?.Where(t=>PrintText(t).Length>0).ToArray();
+        // Trust the boundary only when it also describes this exact native outer header.
+        bool structured=native!=null && !string.IsNullOrWhiteSpace(sheet.Prelude) &&
+            PrintText(text).StartsWith(PrintText(sheet.Prelude),StringComparison.Ordinal) &&
+            PrintText(sheet.Prelude).StartsWith(PrintText(match.Value),StringComparison.Ordinal);
+        string printed=structured?string.Join(" ",native!):rest;
+        int matched=MatchedRuns(runs,printed);
+        bool imageOrEmpty=structured && independentIdentity && (sheet.ReaderImages>0 && sheet.BodyImagesConfirmed ||
+            sheet.ReaderImages==0 && native!.Length==0 && files.Length>0);
+        bool needsBody=false;
+        if(matched!=runs.Length || runs.Length==0 && !imageOrEmpty)
         {
-            // HTML tables and changing line wraps can separate words differently.
-            if(!Normalize(rest).Contains(Normalize(part),StringComparison.Ordinal)) throw Fault("impresion-cuerpo");
-            int index=rest.IndexOf(part,StringComparison.OrdinalIgnoreCase);
-            if(index<0)
-            {
-                var words=part.Split(' ',StringSplitOptions.RemoveEmptyEntries);
-                string prefix=string.Join(" ",words.Take(5));
-                index=rest.IndexOf(prefix,StringComparison.OrdinalIgnoreCase);
-            }
-            if(index>=0) headerEnd=Math.Min(headerEnd,index);
-            bodySeen=true;
+            log?.Event("Comparar cuerpo impreso",$"bloques del panel {matched}/{runs.Length} · bloques de la hoja {native?.Length.ToString()??"sin delimitar"} · controles de lectura {sheet.Controls} · remitente y minuto confirmados {(independentIdentity?"sí":"no")} · imágenes del cuerpo {sheet.ReaderImages}");
+            // The native print omitted whole visible paragraphs. Only use the complete
+            // card if its separate sender and timestamp prove its identity and every
+            // printed paragraph and picture is represented in the card we will use.
+            needsBody=allowRecovery && structured && independentIdentity && sheet.CanRestoreImages &&
+                native!.Length>0 && PrintText(printed).Length>=12 && MatchedRuns(native,string.Join(" ",runs))==native.Length;
+            if(!needsBody) throw Fault("impresion-cuerpo");
         }
-        if(!bodySeen) throw Fault("impresion-cuerpo");
-        var list=Regex.Match(rest[..headerEnd],@"(?:^|\s)(?<n>\d+)\s+(?:archivos? adjuntos?|datos? adjuntos?|attachments?)\b(?:\s*\([^()]{1,48}\))?\s*[:;]?\s*(?<names>.*)$",RegexOptions.IgnoreCase);
+        string front;
+        if(structured) front=sheet.Prelude!;
+        else
+        {
+            int end=rest.Length;
+            foreach(string run in runs)
+            {
+                var words=LayoutText(run).Split(' ',StringSplitOptions.RemoveEmptyEntries);
+                int at=rest.IndexOf(string.Join(" ",words.Take(5)),StringComparison.OrdinalIgnoreCase);
+                if(at>=0) {end=at;break;}
+            }
+            front=rest[..end];
+        }
+        var list=Regex.Match(front,@"(?:^|\s)(?<n>\d+)\s+(?:archivos? adjuntos?|datos? adjuntos?|attachments?)\b(?:\s*\([^()]{1,48}\))?\s*[:;]?\s*(?<names>.*)$",RegexOptions.IgnoreCase);
         if(!list.Success && files.Length!=0 || list.Success && (!int.TryParse(list.Groups["n"].Value,out int count) || count!=files.Length))
             throw Fault("impresion-adjuntos");
         if(list.Success && files.Length>0)
@@ -126,7 +168,31 @@ internal sealed partial class OutlookSelection
             }
             if(names.Length>0) throw Fault("impresion-adjuntos");
         }
-        return new(subject,sender.Address,time);
+        return new(subject,sender.Address,time,needsBody);
+    }
+
+    private Task<PrintSheet> WaitForSheet(string token,CancellationToken ct) => Wait(async ()=>
+    {
+        var data=await Run("sheet-result",new {token},ct);
+        return data.ValueKind==JsonValueKind.Object?data.Deserialize<PrintSheet>(Json):null;
+    },"impresion-hoja",12,ct);
+
+    private static string? PrintedPdfError(byte[] bytes,PrintSheet sheet,DiagnosticLog log)
+    {
+        using var pdf=PdfDocument.Open(bytes);
+        var pages=pdf.GetPages().ToArray();
+        var expected=Normalize(sheet.Text);
+        if(pages.Length==0 || expected.Length==0) return "pdf-texto";
+        string drawn=Normalize(string.Concat(pages.Select(p=>p.Text)));
+        if(drawn!=expected && Normalize(string.Concat(pages.Select(p=>ContentOrderTextExtractor.GetText(p))))!=expected)
+        {
+            log.Event("Comprobar PDF impreso",$"texto de la hoja {expected.Length} · texto del PDF {drawn.Length} · páginas {pages.Length}");
+            return "pdf-texto";
+        }
+        int images=pages.Sum(p=>p.NumberOfImages);
+        if(images>=sheet.Images) return null;
+        log.Event("Comprobar PDF impreso",$"imágenes visibles distintas {sheet.Images} · imágenes en PDF {images}");
+        return "pdf-imagen";
     }
 
     private async Task<(string Folder,int Files)> ExportPrinted(string staging,string batch,WebRow row,DiagnosticLog log,CancellationToken ct)
@@ -144,25 +210,45 @@ internal sealed partial class OutlookSelection
             var action=await PrintMenu(token,ct);
             log.Event("Reconocer impresión",action.GetProperty("offered").GetBoolean()?"menú del mensaje con Imprimir":"menú del mensaje sin Imprimir");
             if(!action.GetProperty("offered").GetBoolean()) throw Fault("impresion-bloqueada");
-            await Run("sheet-arm",args,ct);
+            await Run("sheet-arm",new {token,names=files.Select(f=>f.Name).ToArray()},ct);
             await edge.Click(ElementId(action.GetProperty("element")),ct);
             menuOpen=false;
-            var sheet=await Wait(async ()=>
+            var sheet=await WaitForSheet(token,ct);
+            header=ReadPrintHeader(sheet,selected,files,log,true);
+            if(header.NeedsBody)
             {
-                var data=await Run("sheet-result",args,ct);
-                return data.ValueKind==JsonValueKind.Object?data.Deserialize<PrintSheet>(Json):null;
-            },"impresion-hoja",12,ct);
-            header=ReadPrintHeader(sheet,selected,files);
-            string path=Path.Combine(staging,"Correo.pdf");
+                if(!(await Run("sheet-complete-body",args,ct)).GetBoolean()) throw Fault("impresion-cuerpo");
+                var complete=await WaitForSheet(token,ct);
+                var checkedHeader=ReadPrintHeader(complete,selected,files,log);
+                if(checkedHeader!=header with {NeedsBody=false} || !sheet.Body.SequenceEqual(complete.Body) ||
+                    !complete.BodyImagesConfirmed || !complete.CanRestoreImages) throw Fault("impresion-identidad");
+                sheet=complete;
+                log.Event("Completar hoja de Outlook","cabecera confirmada y cuerpo completo de la tarjeta comprobado");
+            }
             var bytes=await edge.Pdf(ct);
+            var problem=PrintedPdfError(bytes,sheet,log);
+            if(problem=="pdf-texto" && (await Run("sheet-numbers",args,ct)).GetInt32()>0)
+            {
+                var numbered=await WaitForSheet(token,ct);
+                if(!sheet.Body.SequenceEqual(numbered.Body) || sheet.Images!=numbered.Images) throw Fault("impresion-identidad");
+                problem=PrintedPdfError(bytes,numbered,log);
+                if(problem==null) log.Event("Comprobar PDF impreso","numeración de listas confirmada en el PDF original");
+                sheet=numbered;
+            }
+            if(problem!=null)
+            {
+                if(!(await Run("sheet-flow",args,ct)).GetBoolean()) throw Fault(problem);
+                var reflowed=await WaitForSheet(token,ct);
+                if(PrintText(reflowed.Text)!=PrintText(sheet.Text) || reflowed.Images!=sheet.Images ||
+                    !sheet.Body.SequenceEqual(reflowed.Body)) throw Fault(problem);
+                bytes=await edge.Pdf(ct);
+                if(PrintedPdfError(bytes,reflowed,log) is string reason) throw Fault(reason);
+                log.Event("Comprobar PDF impreso","contenido completo comprobado al ajustar la disposición a la página");
+            }
+            string path=Path.Combine(staging,"Correo.pdf");
             await File.WriteAllBytesAsync(path,bytes,ct);
-            if(Convert.ToHexString(SHA256.HashData(bytes))!=MailReader.FileHash(path).ToUpperInvariant()) throw new IOException("La copia del PDF no coincide.");
-            using var pdf=PdfDocument.Open(path);
-            var pages=pdf.GetPages().ToArray();
-            var text=Normalize(sheet.Text);
-            if(!pages.Any() || string.IsNullOrEmpty(text) || Normalize(string.Concat(pages.Select(p=>p.Text)))!=text &&
-                Normalize(string.Concat(pages.Select(p=>ContentOrderTextExtractor.GetText(p))))!=text) throw Fault("pdf-texto");
-            if(sheet.Images>pages.Sum(p=>p.NumberOfImages)) throw Fault("pdf-imagen");
+            if(Convert.ToHexString(SHA256.HashData(bytes))!=MailReader.FileHash(path).ToUpperInvariant())
+                throw new IOException("La copia del PDF no coincide.");
         }
         finally { await ClearSheet(token,menuOpen); }
         for(int i=0;i<files.Length;i++) await SaveFile(files[i],i,false,staging,ct);
