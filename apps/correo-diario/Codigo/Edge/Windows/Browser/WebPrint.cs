@@ -67,17 +67,29 @@ internal sealed partial class OutlookSelection
     private static string PrintText(string value) => Regex.Replace(LayoutText(value.Normalize(System.Text.NormalizationForm.FormKC))
         .Replace("\u00ad","").Replace("\uFE0F","").Replace("\uFE0E",""),@"[\s\p{Co}]","").ToLowerInvariant();
 
+    private static readonly Regex BodyTokens=new(
+        @"[+\-\u2212]?\p{Nd}+(?:[.,]\p{Nd}+)*|[\p{L}\p{M}]+|[^\s\p{Co}]",
+        RegexOptions.CultureInvariant);
+
+    private static string SearchTokens(string value)
+    {
+        string text=LayoutText(value.Normalize(System.Text.NormalizationForm.FormKC)).Replace("\u00ad","")
+            .Replace("\uFE0F","").Replace("\uFE0E","").ToLowerInvariant();
+        return string.Join(" ",BodyTokens.Matches(text).Select(m=>m.Value));
+    }
+
     private static int MatchedRuns(IEnumerable<string> runs,string text)
     {
-        string target=PrintText(text);
+        // Match whole tokens. A line ending in 47 cannot confirm 471, -47 or 47,50.
+        string target=" "+SearchTokens(text)+" ";
         int cursor=0,matched=0;
         foreach(string run in runs)
         {
-            string value=PrintText(run);
+            string value=SearchTokens(run);
             if(value.Length==0) continue;
-            int at=target.IndexOf(value,cursor,StringComparison.Ordinal);
+            int at=target.IndexOf(" "+value+" ",cursor,StringComparison.Ordinal);
             if(at<0) break;
-            cursor=at+value.Length;
+            cursor=at+1+value.Length;
             matched++;
         }
         return matched;

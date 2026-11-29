@@ -41,7 +41,7 @@ function sheet(k,n) {
                 add(root,'p','Referencia que añade la vista de impresión.');
                 add(root,'p','Cierre de la primera respuesta.');
                 const checklist=add(root,'ol','',{start:'4'});add(checklist,'li','Primera fase.');add(checklist,'li','Segunda fase.');
-            } else add(root,'p',conflict?'Importe aprobado de 471 euros.':'Importe aprobado de 47 euros.');
+            } else add(root,'p',conflict?'Importe aprobado de 471':'Importe aprobado de 47');
             const logo=add(root,'img','',{src:image,width:'26',height:'26'});
             const suffix=add(root,'img','',{src:image,width:'0',height:'0'});
             if(k===31){const copy=add(root,'img','',{src:image+'#otra-direccion',width:'26',height:'26'});}
@@ -111,7 +111,7 @@ function show(n) {
                 add(doc,'p','Cierre de la primera respuesta.');
                 const checklist=add(doc,'ol','',{start:'4'});add(checklist,'li','Primera fase.');add(checklist,'li','Segunda fase.');
             } else {
-                add(doc,'p','Importe aprobado de 47 euros.');
+                add(doc,'p','Importe aprobado de 47');
                 add(doc,'p','Observación final que también debe aparecer en el PDF.');
             }
             add(doc,'img','',{src:image,width:'26',height:'26'});

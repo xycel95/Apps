@@ -656,10 +656,10 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
                 if(index==0)
                     Check(body.Contains("Apertura del texto original.") && body.Contains("Cierre de la primera respuesta.") &&
                         body.Contains("Referencia que añade la vista de impresión.") && body.Contains("4.") && body.Contains("5.") && !body.Contains("Mostrar tamaño original") &&
-                        !body.Contains("47 euros") && file.GetPages().Sum(pg=>pg.NumberOfImages)>0,
+                        !body.Contains("Importe aprobado") && file.GetPages().Sum(pg=>pg.NumberOfImages)>0,
                         "la vista de impresión tardía conserva sus párrafos y su imagen");
                 else
-                    Check(body.Contains("Importe aprobado de 47 euros.") && body.Contains("Observación final") &&
+                    Check(body.Contains("Importe aprobado de 47") && body.Contains("Observación final") &&
                         !body.Contains("Cierre de la primera respuesta.") && file.GetPages().Sum(pg=>pg.NumberOfImages)>0 &&
                         File.ReadAllText(Path.Combine(pairFolders[index],"anexo de muestra.txt"))=="Contenido adjunto de prueba 32/anexo de muestra.txt",
                         "la segunda respuesta conserva el párrafo omitido por Outlook y su propio adjunto");
