@@ -40,6 +40,7 @@ function outlookControls() {
             const direct=unique(choices(card).filter(enabled));
             if(direct) return {mode:"direct",element:direct};
             const ctl=menus(card);
+            if(!ctl && thumbnailLabel(card)) return {mode:"thumbnail",element:card};
             if(!ctl) return fail("acciones-adjunto");
             for(const e of choices(document)) e.setAttribute(old,token);
             ctl.setAttribute(mark,token);

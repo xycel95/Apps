@@ -66,14 +66,22 @@ const buttons = root => all(root,'button,[role="button"]').filter(e=>!withinCont
 const named = (items,pattern) => items.find(e=>pattern.test(label(e))) || null;
 const dialogs = all(document,'[role="dialog"]').filter(e=>!withinContent(e) && display(e));
 const preview = dialogs.findLast(d=>bodies.some(b=>d.contains(b)));
-const listName = name => /^(?:archivos? adjuntos?|datos? adjuntos?|attachments?)$/i.test(clean(name));
+const imageListName = name => /^(?:im[aá]gen(?:es)? adjunta[s]?|attached images?|image attachments?)$/i.test(clean(name));
+const listName = name => /^(?:archivos? adjuntos?|datos? adjuntos?|attachments?)$/i.test(clean(name)) || imageListName(name);
 const lists = root => all(root,'[role="listbox"],[role="list"]').filter(l=>!withinContent(l) && display(l) && listName(label(l)));
 const options = l => all(l,'[role="option"],[role="listitem"]').filter(c=>c.closest('[role="listbox"],[role="list"]')===l);
 const mailCard = c => /(?:elemento de outlook|outlook item)/i.test([label(c),...lines(c)].join(" "));
 const fileMenu = /^(?:(?:mostrar |ver |show )?(?:más acciones|more actions|más opciones|more options)|(?:opciones (?:de|del) (?:archivo|adjunto)|attachment options))(?:$|\s+(?:para|de|for)\s|\s*[:·])/i;
 const menus = c => named(buttons(c),fileMenu) || buttons(c).find(b=>b.getAttribute("aria-haspopup")==="menu") || null;
 const cardKey = c => clean(c.getAttribute("aria-label") || lines(c).join(" "));
+function thumbnailLabel(c) {
+    if(!imageListName(label(c.closest('[role="listbox"],[role="list"]') || c)) || !c.querySelector('img')) return null;
+    // Before hover Outlook exposes "file.png Abrir 72 KB" only on the option itself.
+    return clean(accessibleName(c)).match(/^(.+\.[\p{L}\d]{1,12})\s+(?:abrir|open)\s+(\d+(?:[.,]\d+)?\s*(?:bytes?|[kmgt]?i?b|[kmgt]o))$/iu);
+}
 const attachmentName = c => {
+    const thumbnail=thumbnailLabel(c);
+    if(thumbnail) return thumbnail[1];
     const names=[c,...all(c,'[title],[aria-label]')].filter(e=>!withinContent(e)).flatMap(e=>[e.getAttribute("title"),e.getAttribute("aria-label")]).map(clean);
     const complete=names.find(n=>/^[^\n<>]+\.[\p{L}\d]{1,12}$/u.test(n) && !fileMenu.test(n) && !/^(?:vista previa|preview|abrir |open |descargar |download )/i.test(n));
     return complete || lines(c).find(v=>!fileMenu.test(v) && !/^(?:elemento de outlook|outlook item)$/i.test(v)) || "";
@@ -82,7 +90,7 @@ function fileFields(tile) {
     const id=tile.getAttribute('data-attachment-id') || tile.getAttribute('data-attachmentid') || '';
     // A size rendered inline can share its innerText line with the name and menu.
     const labels=all(tile,'small,span,div').filter(e=>!e.childElementCount && display(e) && !withinContent(e));
-    const sizes=new Set([...lines(tile),...labels.map(e=>clean(e.textContent))].filter(sizeLine));
+    const sizes=new Set([...lines(tile),...labels.map(e=>clean(e.textContent)),thumbnailLabel(tile)?.[2] || ''].filter(sizeLine));
     const size=sizes.size===1?[...sizes][0]:'';
     return [id,attachmentName(tile),size];
 }

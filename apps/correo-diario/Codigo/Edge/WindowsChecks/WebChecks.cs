@@ -580,15 +580,22 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Navigate("impresion-seis");
             var previewCount=new OutlookSelection(session).InspectWebSelection(CancellationToken.None).GetAwaiter().GetResult();
             Check(previewCount.Total==6 && previewCount.Marked==6,"la comprobación de la selección lee el contador de la propia ventana web");
-            SetForegroundWindow(other);var cursorBefore=Cursor.Position;int interruptions=0;
-            using(var watched=new CancellationTokenSource())
+            void PrintWithoutInterruption(string scenario,string check)
             {
-                var watcher=new Thread(()=>{while(!watched.Token.WaitHandle.WaitOne(12)) if(GetForegroundWindow()!=other || Cursor.Position!=cursorBefore) Interlocked.Increment(ref interruptions);});
+                SetForegroundWindow(other);
+                var positionBefore=Cursor.Position;
+                int interruptions=0;
+                using var watched=new CancellationTokenSource();
+                var watcher=new Thread(()=>{
+                    while(!watched.Token.WaitHandle.WaitOne(12))
+                        if(GetForegroundWindow()!=other || Cursor.Position!=positionBefore) Interlocked.Increment(ref interruptions);
+                });
                 watcher.Start();
-                try {Scenario("impresion-seis","Verificados 8 de 8");}
+                try {Scenario(scenario,"Verificados 8 de 8");}
                 finally {watched.Cancel();watcher.Join();}
+                Check(interruptions==0,check);
             }
-            Check(interruptions==0,"la impresión por mensaje conserva el foco y el ratón durante todo el lote");
+            PrintWithoutInterruption("impresion-seis","la impresión por mensaje conserva el foco y el ratón durante todo el lote");
             foreach(int k in new[]{1,21,22,23,3,4,5,6})
             {
                 int n=k>20?2:k;
@@ -614,6 +621,24 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Scenario("impresion-incierta","Verificados 0 de 5");
             Check(Directory.GetDirectories(prints).Length==priorOutputs && !Directory.GetFiles(prints).Any(),
                 "un asunto incorrecto, una conversación parcial, un archivo distinto, un cuerpo ajeno y una impresión bloqueada quedan pendientes");
+            var retried=Directory.CreateDirectory(Path.Combine(sandbox,"impresion-pendientes")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=retried);
+            PrintWithoutInterruption("impresion-pendientes","la descarga desde la miniatura y el hilo reconstruido conservan el foco y el cursor físico");
+            string Folder(int k,string subject)=>Path.Combine(retried,$"2026-11-20_12.{k:D2}_autor{k}@example.test_{subject}");
+            using(var first=PdfDocument.Open(Path.Combine(Folder(1,"Caso de prueba con cita"),"Correo.pdf")))
+                Check(first.GetPages().Any(p=>p.Text.Contains("Respuesta citada 1.")),"el asunto con de y el correo que solo contiene una cita conservan su contenido");
+            foreach(int member in new[]{21,22,23})
+            {
+                string folder=Folder(member,"De archivo a consulta");
+                using var pdf=PdfDocument.Open(Path.Combine(folder,"Correo.pdf"));
+                Check(pdf.GetPages().Any(p=>p.Text.Contains($"Contenido individual de ensayo {member}.")) &&
+                    (member!=21 || File.ReadAllText(Path.Combine(folder,"resumen.txt"))=="Contenido adjunto de prueba 21/resumen.txt"),
+                    $"la tarjeta reconstruida corresponde al mensaje verificado {member}");
+            }
+            var png=File.ReadAllBytes(Path.Combine(Folder(5,"Parte ficticio 5"),"imagen de muestra.png"));
+            Check(png.SequenceEqual(Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFUlEQVR4nGPYx6BxwkaDAUhpuJ0AAB14BC+fQndGAAAAAElFTkSuQmCC")) &&
+                Directory.GetDirectories(retried).Length==8 && Directory.GetFiles(retried,"*",SearchOption.AllDirectories).Length==12 &&
+                Directory.GetFiles(retried).Length==0,"ocho carpetas completas con cuatro adjuntos y una imagen descargada desde su miniatura");
             var large=Directory.CreateDirectory(Path.Combine(sandbox,"impresion-virtual")).FullName;
             form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=large);
             Navigate("impresion-virtual");Go("Exportar selección web");

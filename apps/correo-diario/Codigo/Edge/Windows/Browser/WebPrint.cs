@@ -9,7 +9,7 @@ namespace CorreoDiario.EdgeApp;
 
 internal sealed partial class OutlookSelection
 {
-    private sealed record PrintSheet(string Text,int Images,string Language,string[] Body);
+    private sealed record PrintSheet(string Text,int Images,string Language,string[] Body,string? CardDate);
     private sealed record PrintHeader(string Subject,string Address,DateTime Time);
 
     private static void CheckPdfPolicy()
@@ -48,6 +48,9 @@ internal sealed partial class OutlookSelection
 
     private async Task<bool> HasPrintCommand(CancellationToken ct)
     {
+        // This is Outlook's own per-message toolbar. Open it once, when printing
+        // this member. Opening and escaping it here needlessly changes the pane.
+        if((await Run("sheet-native-toolbar",new {},ct)).ValueKind==JsonValueKind.True) return true;
         string token=Guid.NewGuid().ToString("N");
         try
         {
@@ -62,24 +65,39 @@ internal sealed partial class OutlookSelection
     {
         // Outlook's own header precedes the body. A second From/Date in a quoted reply is never a source.
         string text=LayoutText(sheet.Text);
-        var match=Regex.Match(text,@"^(?:Outlook\s+)?(?<subject>.{1,998}?)\s+(?:Desde|De|From)\s*:?\s+(?<from>.{1,360}?)\s+(?<dateLabel>Fecha|Date|Sent)\s*:?\s+(?<date>.{5,115}?)\s+(?:Para|To|CC|CCO|BCC)\s*:?\s+",RegexOptions.IgnoreCase);
-        if(!match.Success) throw Fault("impresion-cabecera");
-        var subject=match.Groups["subject"].Value;
-        static string Topic(string s)=>Regex.Replace(LayoutText(s),@"^(?:(?:re|rv|fw|fwd)\s*:\s*)+","",RegexOptions.IgnoreCase);
-        if(!string.Equals(Topic(selected),Topic(subject),StringComparison.OrdinalIgnoreCase)) throw Fault("impresion-identidad");
+        const string prefixes=@"(?:(?:re|rv|fw|fwd)\s*:\s*)*";
+        string expected=Regex.Replace(LayoutText(selected),"^"+prefixes,"",RegexOptions.IgnoreCase);
+        if(expected.Length is 0 or >998) throw Fault("impresion-asunto");
+        // Match the entire known subject first. A subject such as "Solicitud de guardias"
+        // is not a From field. When labels have their own lines also check the real boundary.
+        var match=Regex.Match(text,@"^(?:Outlook\s+)?(?<subject>"+prefixes+Regex.Escape(expected)+@")\s+(?:Desde|De|From)\s*:?\s+(?<from>.{1,360}?)\s+(?<dateLabel>Fecha|Date|Sent)\s*:?\s+(?<date>.{5,115}?)\s+(?:Para|To|CC|CCO|BCC)\s*:?\s+",RegexOptions.IgnoreCase|RegexOptions.CultureInvariant);
+        if(!match.Success) throw Fault("impresion-asunto");
+        string subject=match.Groups["subject"].Value;
+        var dateLine=Regex.Match(sheet.Text,@"\n[\t \u00a0]*(?:Fecha|Date|Sent)\b(?=[\t :\r\n])",RegexOptions.IgnoreCase);
+        if(dateLine.Success)
+        {
+            var fromLines=Regex.Matches(sheet.Text[..dateLine.Index],@"\n[\t \u00a0]*(?:Desde|De|From)\b(?=[\t :\r\n])",RegexOptions.IgnoreCase);
+            if(fromLines.Count>0 && !fromLines.Any(line=>
+            {
+                string prefix=LayoutText(sheet.Text[..line.Index]);
+                return prefix.Equals(subject,StringComparison.OrdinalIgnoreCase) || prefix.Equals("Outlook "+subject,StringComparison.OrdinalIgnoreCase);
+            })) throw Fault("impresion-asunto");
+        }
         string from=match.Groups["from"].Value;
         var addresses=Regex.Matches(from,@"[\p{L}0-9_.+!%'-]+@[\p{L}0-9.-]+\.[\p{L}]{2,}").Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if(addresses.Length!=1 || !MimeKit.MailboxAddress.TryParse(from,out var sender) ||
             !string.Equals(sender.Address,addresses[0],StringComparison.OrdinalIgnoreCase)) throw Fault("impresion-cabecera");
         var language=match.Groups["dateLabel"].Value.Equals("Fecha",StringComparison.OrdinalIgnoreCase)?"es-ES":sheet.Language;
         var time=MessageTime(match.Groups["date"].Value,language) ?? throw Fault("fecha-del-correo");
+        if(!string.IsNullOrWhiteSpace(sheet.CardDate) && MessageTime(sheet.CardDate,language) is DateTime cardTime &&
+            (time.Date!=cardTime.Date || time.Hour!=cardTime.Hour || time.Minute!=cardTime.Minute)) throw Fault("impresion-fecha");
         string rest=LayoutText(text[match.Length..]);
         int headerEnd=rest.Length;
         var bodySeen=false;
         foreach(var part in sheet.Body.Select(LayoutText).Where(x=>x.Length>0))
         {
             // HTML tables and changing line wraps can separate words differently.
-            if(!Normalize(rest).Contains(Normalize(part),StringComparison.Ordinal)) throw Fault("impresion-identidad");
+            if(!Normalize(rest).Contains(Normalize(part),StringComparison.Ordinal)) throw Fault("impresion-cuerpo");
             int index=rest.IndexOf(part,StringComparison.OrdinalIgnoreCase);
             if(index<0)
             {
@@ -90,7 +108,7 @@ internal sealed partial class OutlookSelection
             if(index>=0) headerEnd=Math.Min(headerEnd,index);
             bodySeen=true;
         }
-        if(!bodySeen) throw Fault("impresion-identidad");
+        if(!bodySeen) throw Fault("impresion-cuerpo");
         var list=Regex.Match(rest[..headerEnd],@"(?:^|\s)(?<n>\d+)\s+(?:archivos? adjuntos?|datos? adjuntos?|attachments?)\b(?:\s*\([^()]{1,48}\))?\s*[:;]?\s*(?<names>.*)$",RegexOptions.IgnoreCase);
         if(!list.Success && files.Length!=0 || list.Success && (!int.TryParse(list.Groups["n"].Value,out int count) || count!=files.Length))
             throw Fault("impresion-adjuntos");
@@ -124,6 +142,7 @@ internal sealed partial class OutlookSelection
         try
         {
             var action=await PrintMenu(token,ct);
+            log.Event("Reconocer impresión",action.GetProperty("offered").GetBoolean()?"menú del mensaje con Imprimir":"menú del mensaje sin Imprimir");
             if(!action.GetProperty("offered").GetBoolean()) throw Fault("impresion-bloqueada");
             await Run("sheet-arm",args,ct);
             await edge.Click(ElementId(action.GetProperty("element")),ct);

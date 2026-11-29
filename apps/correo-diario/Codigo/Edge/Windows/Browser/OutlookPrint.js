@@ -19,7 +19,7 @@ function printControls() {
             if(all(p,'h2,h3,h4,[role="heading"]').some(h=>display(h) && !withinContent(h) &&
                     (h.closest('button,[role="button"]') || h.querySelector('button,[role="button"],[aria-haspopup],[aria-expanded]')))) {header=p;break;}
         }
-        if(header) items.push({button:more[0],header});
+        if(header) items.push({button:more[0],header,bar});
     }
     if(!items.length) return null;
     for(const item of items) {
@@ -68,8 +68,18 @@ function printRowId(row) {
     return null;
 }
 function verifyPrintRow(job) {
-    if(!job.list?.isConnected || location.href!==job.href) return false;
-    if(job.row.isConnected) return job.list.contains(job.row);
+    if(!job.list?.isConnected) return false;
+    if(location.href!==job.href) {
+        // Outlook may finish committing its /id/ route after the pane is already visible.
+        const old=new URL(job.href),now=new URL(location.href);
+        const folder=p=>p.replace(/\/id\/[^/]+\/?$/i,'').replace(/\/$/,'');
+        if(!job.provider || old.origin!==now.origin || old.search!==now.search || old.hash!==now.hash ||
+            folder(old.pathname)!==folder(now.pathname) || /\/id\//i.test(old.pathname) && /\/id\//i.test(now.pathname)) return false;
+    }
+    if(job.row.isConnected && job.list.contains(job.row)) {
+        const id=printRowId(job.row);
+        return !job.provider || !!id && id[0]===job.provider[0] && id[1]===job.provider[1];
+    }
     if(!job.provider) return false;
     const rows=all(job.list,'[role="option"],[role="row"],[role="listitem"],[role="treeitem"]').filter(display);
     const matching=rows.filter(r=>{
@@ -104,18 +114,39 @@ function printCounts(live,title,topicScope) {
     }
     return counts;
 }
+// One immutable witness per Outlook message. The UI can rebuild all the cards
+// while opening a menu. An index or the conversation subject alone cannot identify them.
+function printWitness(item) {
+    const heads=all(item.header,'[role="heading"],h2,h3,h4').filter(h=>display(h) && !withinContent(h) &&
+        !item.bar.contains(h) && !!h.querySelector('button,[role="button"],[aria-haspopup],[aria-expanded]'));
+    const dates=new Set(all(item.area,'time,[datetime],[role="heading"],h3').filter(e=>display(e) && !withinContent(e) &&
+        !e.contains(item.parts[0]) && !!(e.compareDocumentPosition(item.parts[0])&Node.DOCUMENT_POSITION_FOLLOWING))
+        .map(e=>clean(e.getAttribute('datetime') || e.innerText)).filter(t=>t.length<100 && /\d{4}/.test(t) && /\d{1,2}:\d{2}/.test(t)));
+    const sender=heads.length===1?clean(heads[0].innerText):'';
+    const date=dates.size===1?[...dates][0]:'';
+    const id=messageItemId(item.area) || messageItemId(item.header.closest('[data-item-id],[data-itemid],[data-message-id]')) || '';
+    const texts=item.parts.map(b=>clean(b.innerText).normalize('NFKC'));
+    return {key:JSON.stringify([id,sender,date,texts]),strong:!!(id || sender && date) && texts.some(Boolean),date};
+}
 function boundPrintCard() {
     const job=document.correoDiarioPrintPlan;
     if(!job || !paneMember || !paneMember.startsWith('imprimir:') || !verifyPrintRow(job)) return null;
     const index=job.keys.indexOf(paneMember), live=printControls();
-    if(index<0 || !live || live.scope!==job.scope || live.items.length!==job.items.length ||
-        live.items.some((item,i)=>item.button!==job.items[i].button || item.area!==job.items[i].area ||
-            item.parts.length!==job.items[i].parts.length || item.parts.some((b,j)=>b!==job.items[i].parts[j] || b.innerText!==job.text[i][j]))) return null;
+    if(index<0 || !live || live.items.length!==job.items.length) return null;
     const topic=printSubject(live,[job.title]);
-    if(!topic || topic.scope!==job.topicScope) return null;
+    if(!topic) return null;
     const counts=printCounts(live,job.title,topic.scope);
     if(counts.size && (counts.size!==1 || !counts.has(live.items.length))) return null;
-    return live.items[index];
+    const ws=live.items.map(printWitness);
+    const matched=job.items.map((old,i)=>{
+        const original=job.witnesses[i];
+        const matches=live.items.filter((item,k)=>ws[k].key===original.key && (
+            original.strong && ws[k].strong && !!job.provider ||
+            live.scope===job.scope && item.button===old.button && item.area===old.area &&
+                item.parts.length===old.parts.length && item.parts.every((p,j)=>p===old.parts[j])));
+        return matches.length===1?matches[0]:null;
+    });
+    return matched.every(Boolean) && new Set(matched).size===matched.length?matched[index]:null;
 }
 function printView() {
     const item=boundPrintCard();
@@ -135,10 +166,10 @@ function bindPrintRow(row,token,prior,before,stale) {
     if(id && rendered && id!==rendered) return null;
     if((stale || parts.some(b=>b.getAttribute(prior)===token)) && before && !(id && rendered===id)) return null;
     const prev=document.correoDiarioPrintPlan;
-    if(prev && prev.row===row && prev.href===location.href && prev.items.length===live.items.length &&
+    if(prev && prev.ticket===arg.ticket && prev.row===row && prev.href===location.href && prev.items.length===live.items.length &&
         prev.items.every((i,n)=>i.button===live.items[n].button)) return prev.keys;
     const keys=live.items.map((_,i)=>'imprimir:'+arg.ticket+':'+i);
-    document.correoDiarioPrintPlan={...live,row,list:row.closest('[data-correo-lista]'),provider:printRowId(row),href:location.href,keys,title:topic.title,topicScope:topic.scope,text:live.items.map(i=>i.parts.map(b=>b.innerText))};
+    document.correoDiarioPrintPlan={...live,ticket:arg.ticket,row,list:row.closest('[data-correo-lista]'),provider:printRowId(row),href:location.href,keys,title:topic.title,witnesses:live.items.map(printWitness)};
     return keys;
 }
 function outlookPrint() {
@@ -149,6 +180,8 @@ function outlookPrint() {
     }
     const item=boundPrintCard();
     if(!item) return fail('impresion-identidad');
+    if(operation==='sheet-native-toolbar') return /^(?:acciones en mensajes|message actions)$/i.test(accessibleName(item.bar)) &&
+        /^(?:more message actions|más acciones del mensaje)$/i.test(label(item.button));
     if(operation==='sheet-files') {
         const cards=attachmentCards(printView());
         if(!cards || !cards.length && job.items.length===1 && activeRow.hasFile) return fail('lista-adjuntos');
@@ -183,7 +216,7 @@ function outlookPrint() {
     if(operation==='sheet-arm') {armPrintDocument(capture);return true;}
     if(operation==='sheet-result') {
         const state=capture.result?.();
-        return state && !state.error?{...state,body:item.parts.map(p=>p.innerText)}:state || null;
+        return state && !state.error?{...state,body:item.parts.map(p=>p.innerText),cardDate:printWitness(item).date}:state || null;
     }
     if(operation==='sheet-check') return job.title;
     return fail('impresion');

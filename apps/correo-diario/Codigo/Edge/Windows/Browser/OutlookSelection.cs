@@ -68,6 +68,10 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         "impresion-bloqueada" => "La impresión a PDF está deshabilitada en Outlook o en la configuración de Edge.",
         "impresion-hoja" or "impresion-origen" => "Outlook no entregó una hoja de impresión identificable para este mensaje.",
         "impresion-identidad" or "impresion-cabecera" => "La hoja impresa no confirma el asunto, la dirección o la fecha del mensaje seleccionado.",
+        "impresion-asunto" => "El asunto de la hoja de Outlook difiere de la fila seleccionada.",
+        "impresion-cuerpo" => "El texto completo del mensaje no se pudo confirmar en la hoja de Outlook.",
+        "impresion-fecha" => "La fecha del mensaje abierto difiere de la que imprime Outlook.",
+        "impresion-hilo" => "Outlook cambió la conversación y no se pudo confirmar qué mensaje estaba abierto.",
         "impresion-adjuntos" => "Los nombres o el número de adjuntos de la hoja impresa no coinciden con los del mensaje.",
         "impresion-imagen" or "impresion-contenido" or "impresion-tamano" => "Edge no pudo reproducir íntegramente la hoja de Outlook.",
         "pdf-texto" => "El texto extraído del PDF no coincide con el mensaje mostrado por Outlook.",
@@ -333,6 +337,16 @@ internal sealed partial class OutlookSelection(EdgeSession session)
         var token=Guid.NewGuid().ToString("N");
         var args=new {token,index,key=file.Key,name=file.Name,id=file.Id,size=file.Size,binding=file.Binding,dialog};
         var action=await Run("file-start",args,ct);
+        if(action.GetProperty("mode").GetString()=="thumbnail")
+        {
+            await edge.Hover(ElementId(action.GetProperty("element")),ct);
+            string result=await Wait(async ()=>
+            {
+                var updated=await Run("file-start",args,ct);
+                return updated.GetProperty("mode").GetString()=="thumbnail"?null:updated.GetRawText();
+            },"acciones-adjunto",4,ct);
+            action=JsonSerializer.Deserialize<JsonElement>(result);
+        }
         bool direct=action.GetProperty("mode").GetString()=="direct";
         bool awaitingFile=false;
         try
@@ -453,6 +467,7 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                             if(expandedByUs!=null && expandedByUs.Key!=row.ParentKey) await CloseOwnGroup(token,ct);
                             var context=await LocateRow(token,row,state.Count,ct);
                             bool group=context.GetProperty("group").GetBoolean();
+                            string[]? groupOnScreen=null;
                             if(group)
                             {
                                 phase="Leer mensajes de la conversación";
@@ -474,11 +489,12 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                                     }
                                     catch(Exception) when(!ct.IsCancellationRequested && !edge.Invalid)
                                     { log.Event("Desglose de la fila","medición no disponible"); }
-                                    await CloseOwnGroup(token,ct);
+                                    groupOnScreen=await CurrentPrintedGroup(token,row,context,ct);
+                                    if(groupOnScreen==null) await CloseOwnGroup(token,ct);
                                 }
                             }
                             phase="Abrir correo de la lista";
-                            var membersInPane=await OpenSelectedRow(token,row,state.Count,context,ct);
+                            var membersInPane=groupOnScreen ?? await OpenSelectedRow(token,row,state.Count,context,ct);
                             if(membersInPane!=null)
                             {
                                 panePlan=membersInPane;
