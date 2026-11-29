@@ -248,7 +248,7 @@ function folderRows() {
             return job && boundPrintCard() && job.row===row ? job.title : null;
         }
         const plan=bindPrintRow(row,token,prior,arg.before,!!arg.before && screenStamp()===arg.before);
-        if(plan && arg.alreadyVisible) {
+        if(Array.isArray(plan) && arg.alreadyVisible) {
             const subject=subjectKey(document.correoDiarioPrintPlan.title);
             if(!stableKey(row) || rows.some(r=>r!==row && rowSubjects(r).some(t=>subjectKey(t)===subject))) return null;
         }

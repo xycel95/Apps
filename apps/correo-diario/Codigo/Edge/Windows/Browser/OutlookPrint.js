@@ -58,6 +58,20 @@ function verifyPrintRow(job) {
     job.row=matching[0];
     return true;
 }
+function printCounts(live,title) {
+    const counts=memberCounts(live.items,live.scope).total;
+    // The area of a sole rendered card may include the subject strip. Outlook can
+    // still announce that two or more other messages are missing in that strip.
+    for(const heading of all(live.scope,subjectSelector+', [aria-description]')) {
+        if(!display(heading) || withinContent(heading) || heading.contains(live.items[0].button) ||
+            !(heading.compareDocumentPosition(live.items[0].button)&Node.DOCUMENT_POSITION_FOLLOWING)) continue;
+        const hasTitle=[heading,...all(heading,'span,div')].some(e=>subjectKey(titleOf(e))===subjectKey(title));
+        if(!hasTitle) continue;
+        const description=[heading.getAttribute('aria-description'),accessibleName(heading),heading.getAttribute('title')].join(' ');
+        for(const match of description.matchAll(/\b(\d+)\s+(?:mensajes?|messages?|correos?)\b/ig)) counts.add(Number(match[1]));
+    }
+    return counts;
+}
 function boundPrintCard() {
     const job=document.correoDiarioPrintPlan;
     if(!job || !paneMember || !paneMember.startsWith('imprimir:') || !verifyPrintRow(job)) return null;
@@ -65,6 +79,8 @@ function boundPrintCard() {
     if(index<0 || !live || live.scope!==job.scope || live.items.length!==job.items.length ||
         live.items.some((item,i)=>item.button!==job.items[i].button || item.area!==job.items[i].area ||
             item.parts.length!==job.items[i].parts.length || item.parts.some((b,j)=>b!==job.items[i].parts[j] || b.innerText!==job.text[i][j]))) return null;
+    const counts=printCounts(live,job.title);
+    if(counts.size && (counts.size!==1 || !counts.has(live.items.length))) return null;
     return live.items[index];
 }
 function printView() {
@@ -74,15 +90,15 @@ function printView() {
 function bindPrintRow(row,token,prior,before,stale) {
     const live=printControls();
     if(!live || !row || !activeRow?.titles?.length) return null;
-    const counts=memberCounts(live.items,live.scope).total;
-    if(counts.size>1 || counts.size===1 && !counts.has(live.items.length) ||
-        !counts.size && (live.items.length!==1 || !activeRow.child && (activeRow.group || activeRow.conversation && !activeRow.itemId))) return null;
     const wanted=activeRow.changed ? activeRow.snapshotSubjects || [] : activeRow.titles;
     const leaves=all(live.scope,'h1,h2,[role="heading"],[data-app-section="MailSubject" i],span,div').filter(e=>
         !e.childElementCount && display(e) && !withinContent(e) && !e.closest('button,[role="button"],[role="toolbar"]') &&
         !!(e.compareDocumentPosition(live.items[0].button)&Node.DOCUMENT_POSITION_FOLLOWING));
     const titles=[...new Set(leaves.map(titleOf).filter(t=>wanted.some(w=>subjectKey(w)===subjectKey(t))))];
     if(titles.length!==1) return null;
+    const counts=printCounts(live,titles[0]);
+    if(counts.size>1 || counts.size===1 && !counts.has(live.items.length)) return 'cantidad-incompleta';
+    if(!counts.size && (live.items.length!==1 || !activeRow.child && (activeRow.group || activeRow.conversation && !activeRow.itemId))) return null;
     const id=activeRow.itemId, parts=live.items.flatMap(i=>i.parts);
     const rendered=live.items.length===1?messageItemId(parts[0].parentElement?.closest('[data-message-id],[data-item-id],[data-itemid]')):null;
     if(id && rendered && id!==rendered) return null;

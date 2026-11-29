@@ -208,6 +208,12 @@ internal sealed partial class OutlookSelection
             if(!printChecked && paneMember==null)
             {
                 var candidate=await Run("rows-print-plan",new {token,row.Key,row.ParentKey,before,ticket},ct);
+                if(candidate.ValueKind==JsonValueKind.String && candidate.GetString()=="cantidad-incompleta")
+                {
+                    if(timer.Elapsed.TotalSeconds>=2) throw Fault("panel-hilo-incompleto");
+                    await Task.Delay(160,ct);
+                    continue;
+                }
                 if(candidate.ValueKind==JsonValueKind.Array)
                 {
                     var keys=candidate.Deserialize<string[]>(Json)!;
