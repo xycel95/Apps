@@ -1,5 +1,15 @@
 # Continuar CorreoDiario
 
+## 0.8.9 · 29/11/2026
+
+- **Exportar selección web** utiliza la opción **Imprimir** del propio mensaje cuando Outlook la ofrece en su cabecera. Genera `Correo.pdf` en segundo plano y toma el asunto, la dirección del remitente y la hora de la hoja de Outlook.
+- Cada carpeta contiene el PDF y los archivos descargados desde sus tarjetas de adjunto. La aplicación coteja los nombres y el número de archivos con la hoja impresa antes de publicar la carpeta.
+- Una conversación puede tener varios mensajes con su propio menú de impresión. CorreoDiario coteja sus cabeceras con el total anunciado y comprueba la parte del texto que pertenece a cada uno.
+- En listas que solo dibujan unas pocas filas a la vez, CorreoDiario vuelve a localizar el mismo correo si Edge sustituye la fila al desplazarla. Si Outlook anuncia más mensajes que los disponibles, la conversación queda en **Ver pendientes**.
+- **Ver selección en Edge** puede consultar directamente la ventana de exportación aunque Windows no muestre su documento en la inspección de accesibilidad.
+
+En Windows se superaron 65 comprobaciones de lectura y archivo y 173 de escritorio. La prueba de impresión con seis filas ficticias produjo ocho PDF y cuatro adjuntos. Incluía una conversación de tres mensajes, citas, un documento de varias páginas e imágenes. Se comprobó el foco y la posición del ratón durante el lote. Un segundo lote de 106 mensajes con once filas visibles guardó sus 106 PDF y sus cuatro adjuntos. Cinco casos con datos incoherentes o impresión bloqueada quedaron pendientes. Falta confirmar la exportación en el buzón corporativo.
+
 ## 0.8.8
 
 CorreoDiario abre el menú del mensaje y su submenú **Ver** en la ventana de exportación. Cuando Outlook anuncia un solo mensaje y divide su contenido entre el texto principal y una cita, el programa comprueba el asunto de los detalles oficiales, la fila seleccionada y ambos cuerpos antes de crear la carpeta. El remitente y la fecha proceden de la cabecera del correo. Una conversación desplegada puede mostrar sus mensajes como controles individuales y anunciar el total junto al asunto del panel.

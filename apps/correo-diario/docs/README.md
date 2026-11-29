@@ -6,6 +6,8 @@
 2. En esa ventana de Edge, abre la carpeta y marca los mensajes que quieras. Para un solo correo también puedes abrirlo en el panel de lectura. Vuelve a CorreoDiario y pulsa **Exportar selección web**.
 3. Deja abierta la ventana de exportación. Puedes seguir trabajando en otra pestaña o aplicación mientras CorreoDiario procesa los mensajes en segundo plano. Al terminar, pulsa **Abrir resultado**.
 
+Cuando el mensaje tiene disponible **… → Imprimir**, CorreoDiario utiliza la hoja que prepara Outlook. Guarda el PDF directamente y toma de la cabecera los campos **Desde** y **Fecha**, además del asunto. Los adjuntos se descargan desde sus propios menús. En las demás vistas compatibles se utiliza el lector de correo existente.
+
 Cada correo verificado tiene una carpeta directamente en el destino elegido, por ejemplo `2026-11-28_09.35_remitente@example.test_Solicitud`. El nombre usa el día y la hora del correo, la dirección del remitente y el asunto. Dentro están `Correo.pdf` y los adjuntos con sus nombres. Si dos nombres coinciden, se añade un número entre paréntesis para conservar ambos archivos o carpetas.
 
 Puedes marcar más filas de las que caben en pantalla. CorreoDiario coteja la selección con el contador de Outlook, abre cada correo en su propia ventana y comprueba la correspondencia entre el PDF, los adjuntos y el mensaje. Usa la opción **Descargar** del propio adjunto. Outlook puede marcar el correo como leído al abrirlo según la configuración del buzón.
@@ -28,7 +30,7 @@ Para convertir mensajes EML o MSG que ya tengas en el ordenador, despliega **Arc
 
 ### Comprobaciones de la versión
 
-En Windows se superaron 65 comprobaciones de lectura y archivo y 157 de escritorio. Se exportaron 106 mensajes ficticios mientras otra ventana conservaba el foco y el cursor. La prueba del submenú Ver reprodujo las seis filas pendientes en la versión 0.8.7. En la versión 0.8.8 se comprobaron ocho PDF y cuatro adjuntos, incluidos los tres miembros de una conversación. El cursor físico y la otra ventana mantuvieron su posición y su foco durante esa prueba. Un asunto diferente, un hilo incompleto y un cambio de cuerpo se comprobaron por separado. La comprobación en el buzón de trabajo queda pendiente.
+En Windows se superaron 65 comprobaciones de lectura y archivo y 173 de escritorio. La prueba de impresión con seis filas ficticias produjo ocho PDF y cuatro adjuntos. Incluía una conversación de tres mensajes, citas, un documento de varias páginas e imágenes. Se comprobó el foco y la posición del ratón durante el lote. Un segundo lote de 106 mensajes con once filas visibles guardó sus 106 PDF y sus cuatro adjuntos. Cinco casos con datos incoherentes o impresión bloqueada quedaron pendientes. Falta confirmar la exportación en el buzón corporativo.
 
 [Informe de Windows](VALIDACION-WINDOWS.json) · [Comprobación de las descargas](VALIDACION-PUBLICACION.json)
 
