@@ -1,13 +1,16 @@
 // Bind Outlook's own Print command to one message header, independently of quoted bodies.
 function printControls() {
     const panes=all(document,mailRegion).filter(e=>display(e) && !withinContent(e));
-    const scope=panes.find(p=>panes.every(q=>q.contains(p)));
+    const parts=bodies.filter(b=>b.closest(mailRegion));
+    if(!parts.length) return null;
+    const shared=panes.filter(p=>parts.every(b=>p.contains(b)));
+    const scope=shared.find(p=>shared.every(q=>q.contains(p)));
     if(!scope || scope.closest('[aria-busy="true"]') || all(scope,'[aria-busy="true"],[role="progressbar"]').some(display)) return null;
     const headerBars=all(scope,'[role="toolbar"]').filter(t=>display(t) && !withinContent(t) &&
         !t.closest('[role="menu"],[role="listbox"],[aria-label*="adjunto" i],[aria-label*="attachment" i]'));
     const items=[];
     for(const bar of headerBars) {
-        const more=buttons(bar).filter(b=>/^(?:…|\.{3}|más(?: acciones| opciones)?|more(?: actions| options)?)(?:$|\s*\()/i.test(label(b)) ||
+        const more=buttons(bar).filter(b=>/^(?:…|\.{3}|más(?: (?:acciones|opciones)(?: del mensaje)?)?|more(?: (?:message )?(?:actions|options))?)(?:$|\s*\()/i.test(label(b)) ||
             b.querySelector('[data-icon-name^="More" i]'));
         if(more.length!==1) continue;
         // The message's toolbar sits beside a sender heading with its own disclosure.
@@ -27,7 +30,31 @@ function printControls() {
         item.parts=bodies.filter(b=>area.contains(b));
         if(!item.parts.length) return null;
     }
-    return {scope,items};
+    if(parts.some(b=>items.filter(item=>item.parts.includes(b)).length!==1)) return null;
+    return {scope,items,shared};
+}
+
+// Outlook places the conversation subject above its inner ConversationContainer.
+// Only search reading landmarks which enclose these same message cards.
+function printSubject(live,wanted) {
+    const expected=new Set(wanted.map(subjectKey));
+    const ordered=[...live.shared].sort((a,b)=>a===b?0:a.contains(b)?1:-1);
+    for(const scope of ordered) {
+        if(scope.querySelector('[data-correo-lista],nav,[role="tree"],[contenteditable="true"]')) break;
+        const before=e=>display(e) && !withinContent(e) && !e.closest('button,[role="button"],[role="toolbar"],[role="listbox"]') &&
+            !live.items.some(item=>item.header.contains(e)) && !e.contains(live.items[0].button) &&
+            !!(e.compareDocumentPosition(live.items[0].button)&Node.DOCUMENT_POSITION_FOLLOWING);
+        const heads=all(scope,subjectSelector+',h3,[role="heading"]').filter(before);
+        const titles=[...new Set(heads.map(titleOf).filter(t=>expected.has(subjectKey(t))))];
+        if(titles.length) return titles.length===1?{title:titles[0],scope}:null;
+        // Older panes expose only a text span in their own subject strip.
+        if(!heads.length) {
+            const leaves=all(scope,'span,div').filter(e=>!e.childElementCount && before(e));
+            const plain=[...new Set(leaves.map(titleOf).filter(t=>expected.has(subjectKey(t))))];
+            if(plain.length) return plain.length===1?{title:plain[0],scope}:null;
+        }
+    }
+    return null;
 }
 // Outlook can replace a virtualized row after scrolling while its reading pane stays mounted.
 function printRowId(row) {
@@ -58,7 +85,7 @@ function verifyPrintRow(job) {
     job.row=matching[0];
     return true;
 }
-function printCounts(live,title) {
+function printCounts(live,title,topicScope) {
     const counts=memberCounts(live.items,live.scope).total;
     // Counts exposed by the rendered Outlook items also apply when the selected
     // card's outer wrapper is wider than the native list that announced the count.
@@ -67,7 +94,7 @@ function printCounts(live,title) {
         for(const n of layout.announced) counts.add(n);
     // The area of a sole rendered card may include the subject strip. Outlook can
     // still announce that two or more other messages are missing in that strip.
-    for(const heading of all(live.scope,subjectSelector+', [aria-description]')) {
+    for(const heading of all(topicScope,subjectSelector+', [role="heading"],[aria-description]')) {
         if(!display(heading) || withinContent(heading) || heading.contains(live.items[0].button) ||
             !(heading.compareDocumentPosition(live.items[0].button)&Node.DOCUMENT_POSITION_FOLLOWING)) continue;
         const hasTitle=[heading,...all(heading,'span,div')].some(e=>subjectKey(titleOf(e))===subjectKey(title));
@@ -84,7 +111,9 @@ function boundPrintCard() {
     if(index<0 || !live || live.scope!==job.scope || live.items.length!==job.items.length ||
         live.items.some((item,i)=>item.button!==job.items[i].button || item.area!==job.items[i].area ||
             item.parts.length!==job.items[i].parts.length || item.parts.some((b,j)=>b!==job.items[i].parts[j] || b.innerText!==job.text[i][j]))) return null;
-    const counts=printCounts(live,job.title);
+    const topic=printSubject(live,[job.title]);
+    if(!topic || topic.scope!==job.topicScope) return null;
+    const counts=printCounts(live,job.title,topic.scope);
     if(counts.size && (counts.size!==1 || !counts.has(live.items.length))) return null;
     return live.items[index];
 }
@@ -96,12 +125,9 @@ function bindPrintRow(row,token,prior,before,stale) {
     const live=printControls();
     if(!live || !row || !activeRow?.titles?.length) return null;
     const wanted=activeRow.changed ? activeRow.snapshotSubjects || [] : activeRow.titles;
-    const leaves=all(live.scope,'h1,h2,[role="heading"],[data-app-section="MailSubject" i],span,div').filter(e=>
-        !e.childElementCount && display(e) && !withinContent(e) && !e.closest('button,[role="button"],[role="toolbar"]') &&
-        !!(e.compareDocumentPosition(live.items[0].button)&Node.DOCUMENT_POSITION_FOLLOWING));
-    const titles=[...new Set(leaves.map(titleOf).filter(t=>wanted.some(w=>subjectKey(w)===subjectKey(t))))];
-    if(titles.length!==1) return null;
-    const counts=printCounts(live,titles[0]);
+    const topic=printSubject(live,wanted);
+    if(!topic) return null;
+    const counts=printCounts(live,topic.title,topic.scope);
     if(counts.size>1 || counts.size===1 && !counts.has(live.items.length)) return 'cantidad-incompleta';
     if(!counts.size && (live.items.length!==1 || !activeRow.child && (activeRow.group || activeRow.conversation && !activeRow.itemId))) return null;
     const id=activeRow.itemId, parts=live.items.flatMap(i=>i.parts);
@@ -112,7 +138,7 @@ function bindPrintRow(row,token,prior,before,stale) {
     if(prev && prev.row===row && prev.href===location.href && prev.items.length===live.items.length &&
         prev.items.every((i,n)=>i.button===live.items[n].button)) return prev.keys;
     const keys=live.items.map((_,i)=>'imprimir:'+arg.ticket+':'+i);
-    document.correoDiarioPrintPlan={...live,row,list:row.closest('[data-correo-lista]'),provider:printRowId(row),href:location.href,keys,title:titles[0],text:live.items.map(i=>i.parts.map(b=>b.innerText))};
+    document.correoDiarioPrintPlan={...live,row,list:row.closest('[data-correo-lista]'),provider:printRowId(row),href:location.href,keys,title:topic.title,topicScope:topic.scope,text:live.items.map(i=>i.parts.map(b=>b.innerText))};
     return keys;
 }
 function outlookPrint() {
@@ -149,7 +175,7 @@ function outlookPrint() {
         const menus=capture.currentMenu();
         if(!menus.length) return null;
         const items=[...new Set(menus.flatMap(m=>all(m,'[role^="menuitem"],button,[role="button"]').filter(e=>
-            display(e) && !withinContent(e) && /^(imprimir|print)$/i.test(label(e)))))];
+            display(e) && !withinContent(e) && /^(imprimir|print)$/i.test(commandLabel(e)))))];
         if(items.length===0) return {offered:false};
         if(items.length!==1 || items[0].closest('[disabled],[aria-disabled="true"]')) return fail('impresion-bloqueada');
         return {offered:true,element:items[0]};

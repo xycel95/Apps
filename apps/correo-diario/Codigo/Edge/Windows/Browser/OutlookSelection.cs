@@ -117,7 +117,9 @@ internal sealed partial class OutlookSelection(EdgeSession session)
                 " · cabeceras externas "+N("sharedHeaders")+" · disposición "+p.GetProperty("shape").GetString()+
                 " · panel delimitado "+B("scope")+" · desglose "+p.GetProperty("reason").GetString()+
                 " · marca Para "+B("recipient")+" · campos De "+N("nativeSenders")+" · controles de remitente "+N("senderControls")+
-                " · dirección visible "+B("address")+" · fecha visible "+B("date")+" · árbol de controles "+p.GetProperty("structure").GetString());
+                " · dirección visible "+B("address")+" · fecha visible "+B("date")+
+                " · menús de mensaje "+N("printMenus")+" · asunto para imprimir "+p.GetProperty("printSubject").GetString()+
+                " · árbol de controles "+p.GetProperty("structure").GetString());
         }
         catch(Exception) when(!ct.IsCancellationRequested) { log.Event(current?"Panel abierto ahora":"Estructura del panel","medición no disponible"); }
     }

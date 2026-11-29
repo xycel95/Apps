@@ -291,7 +291,11 @@ function paneReport() {
     // Anonymous ordered tree of the actual reading controls. Never serialize HTML, free text,
     // data attributes, URLs or accessible names. A repeated test case can recreate these relationships.
     const structure=layout.scope?controlStructure(layout.scope):'';
-    return {structure,shape,sharedHeaders:layout.sharedHeaders,bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
+    const printable=printControls();
+    const subjects=activeRow?.changed?activeRow.snapshotSubjects:activeRow?.titles;
+    const printTitle=printable && subjects?.length?printSubject(printable,subjects):null;
+    return {structure,shape,printMenus:printable?.items.length || 0,printSubject:subjects?.length?(printTitle?'reconocido':'sin coincidencia'):'sin selección de referencia',
+        sharedHeaders:layout.sharedHeaders,bodies:bodies.length,documents:all(document,'[role="document"]').filter(painted).length,
         sections:layout.split,inactive:mountedBodies.length-bodies.length,joined:layout.joined,quoteReason:layout.quoteReason,nativeIds:groups.filter(g=>messageItemId(g.area)).length,groups:groups.length,ownHeaders:groups.filter(hasHeader).length,withIds:groups.filter(g=>!!g.key).length,
         quoted:bodies.filter(quotedPart).length,closed:groups.filter(g=>g.trigger).length,expected:facts.expected ?? (total.size===1?[...total][0]:0),reason:facts.reason,
         scope:!!layout.scope,plan:!!plan,recipient:!!meta?.recipientMarker,

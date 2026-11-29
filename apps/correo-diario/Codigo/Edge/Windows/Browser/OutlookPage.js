@@ -8,6 +8,8 @@ const lower = value => clean(value).toLocaleLowerCase();
 const painted = e => !!e && !e.closest('[hidden],[inert],[aria-hidden="true"]') && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
 let display=painted;
 const label = e => clean(e.getAttribute("aria-label") || e.getAttribute("title") || e.innerText);
+// Fluent can prefix a visible command with a private-use font icon.
+const commandLabel=e=>clean((accessibleName(e) || e.title || e.innerText || "").replace(/[\uE000-\uF8FF]/g,""));
 const lines = e => (e.innerText || "").split(/\r?\n/).map(clean).filter(Boolean);
 const editorSelector = '[contenteditable="true"],[role="textbox"]';
 const heading2 = 'h2,[role="heading"][aria-level="2"]';

@@ -607,6 +607,8 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Check(Directory.GetDirectories(prints).Length==8 && !Directory.GetFiles(prints).Any() &&
                 Clipboard.GetText().Contains("Comprobar hoja de Outlook") && !Clipboard.GetText().Contains("example.test"),
                 "seis filas producen ocho PDF de impresión y cuatro adjuntos en carpetas individuales");
+            Check(Clipboard.GetText().Contains("Reconocer impresión — menú del mensaje con Imprimir"),
+                "el menú bilingüe con icono imprime el asunto situado fuera del contenedor del cuerpo");
             Scenario("impresion-individual","Verificados 1 de 1");
             int priorOutputs=Directory.GetDirectories(prints).Length;
             Scenario("impresion-incierta","Verificados 0 de 5");

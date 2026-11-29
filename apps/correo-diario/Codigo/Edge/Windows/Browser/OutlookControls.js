@@ -11,7 +11,7 @@ function outlookControls() {
     const enabled=e=>!e.closest('[aria-disabled="true"],[disabled]');
     const words=e=>[accessibleName(e),clean(e.getAttribute('title')),clean(e.innerText)].filter(Boolean);
     function download(e) {
-        return words(e).some(t=>/^(?:descargar|download)(?: (?:una copia|a copy|archivo(?: adjunto)?|attachment|file))?$/i.test(t) ||
+        return [commandLabel(e),...words(e)].some(t=>/^(?:descargar|download)(?: (?:una copia|a copy|archivo(?: adjunto)?|attachment|file))?$/i.test(t) ||
             !!arg.name && [lower('Descargar '+arg.name),lower('Download '+arg.name)].includes(lower(t)));
     }
     function choices(root) {
@@ -89,7 +89,7 @@ function outlookControls() {
             const tiles=v?attachmentCards(v)||[]:[];
             const blocked=b=>b.closest('[data-correo-lista],[role="listbox"],[role="menubar"],[data-attachment-id],[data-attachmentid]') ||
                 tiles.some(tile=>tile.contains(b));
-            const more=b=>words(b).some(t=>/^(?:más (?:acciones|opciones|comandos)|more (?:actions|options)|otras acciones|menú del mensaje|message menu)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
+            const more=b=>words(b).some(t=>/^(?:más (?:acciones|opciones|comandos)|more (?:message )?(?:actions|options)|otras acciones|menú del mensaje|message menu)(?:$|\s*\(| (?:para|de|del|for|on|of) )/i.test(t)) ||
                 ['…','...','más','more'].includes(lower(label(b))) ||
                 /^(?:más opciones del mensaje|más acciones del mensaje|message (?:actions|options))$/i.test(clean(b.getAttribute('aria-describedby')?.split(/\s+/).map(id=>document.getElementById(id)?.textContent||'').join(' '))) ||
                 /^(?:MoreHorizontal|MoreOptions|MoreActions|Ellipsis)/i.test(b.getAttribute('data-automation-id')||'') ||
@@ -101,7 +101,7 @@ function outlookControls() {
                 return candidates.filter(b=>{
                     for(let a=b.parentElement;a && root.contains(a);a=a.parentElement) {
                         if(bodies.some(body=>a.contains(body)) || a.querySelector('[data-correo-lista],nav,[role="menubar"]')) break;
-                        const names=bs.filter(x=>a.contains(x)).map(label);
+                        const names=all(a,'button,[role="button"],[role="menuitem"]').filter(trusted).map(commandLabel);
                         if(names.some(t=>/^(?:responder|reply)(?:$|\s*\()/i.test(t)) && names.some(t=>/^(?:reenviar|forward)(?:$|\s*\()/i.test(t))) return true;
                     }
                     return false;

@@ -14,7 +14,10 @@ function add(root,tag,text='',attrs={}) {const e=root.ownerDocument.createElemen
 function closeMenus(){for(const m of actionMenus)m.remove();actionMenus.clear();}
 document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus();});
 function menu(){closeMenus();const e=add(document.body,'div','',{class:'menu',role:'menu'});actionMenus.add(e);return e;}
-function command(m,name,act){add(m,'button',name,{role:'menuitem'}).onclick=act;}
+function command(m,name,act){
+    const item=add(m,'div','',{role:'menuitem',tabindex:'0'});item.onclick=act;
+    add(item,'span','\uEEDB',{'aria-hidden':'true'});add(item,'span',name);
+}
 function paragraphs(k){const a=['Contenido individual de ensayo '+k+'.'];if(k===4)for(let n=1;n<=100;n++)a.push('Párrafo número '+n+' de la prueba de varias páginas.');return a;}
 function cited(k){return 'Desde Persona anterior <anterior@example.test> Fecha 02/01/2023 07:00 Para Equipo. Respuesta citada '+k+'.';}
 function sheet(k,n) {
@@ -50,12 +53,15 @@ function body(area,text){const b=add(area,'div','',{role:'document','aria-label'
 function show(n) {
     closeMenus();state.textContent='';pane.replaceChildren();
     if(!virtual) for(let j=0;j<rows.length;j++) rows[j].setAttribute('aria-selected',String(j===n-1));
-    const keys=ids(n);const h=add(pane,'h2',subject(n),{'aria-description':(bad&&n===2?3:keys.length)+' mensajes'});
+    const keys=ids(n), reading=add(pane,'div','',{id:'ConversationReadingPaneContainer'});
+    add(reading,'span',subject(n),{role:'heading','aria-level':'3','aria-description':(bad&&n===2?3:keys.length)+' mensajes'});
+    const conversation=add(reading,'div','',{'data-app-section':'ConversationContainer'});
     for(const k of keys){
-        const card=add(pane,'section'),header=add(card,'div'),left=add(header,'div');
+        const card=add(conversation,'section'),header=add(card,'div'),left=add(header,'div');
         add(left,'button','⌄',{'aria-expanded':'true'});const who=add(left,'h3');add(who,'button','Persona de muestra '+k,{'aria-haspopup':'dialog'});
-        const bar=add(header,'div','',{role:'toolbar'});add(bar,'button','Acciones',{'aria-haspopup':'menu'});
-        add(bar,'button','…',{'aria-label':'Más opciones','aria-haspopup':'menu'}).onclick=()=>{
+        const bar=add(header,'div','',{role:'toolbar','aria-label':'Acciones en mensajes'});
+        for(const action of ['Responder','Reenviar'])add(bar,'div',action,{role:'menuitem','aria-label':action});
+        add(bar,'button','\uEC72',{'aria-label':k%2?'More message actions':'Más acciones del mensaje','aria-haspopup':'menu'}).onclick=()=>{
             const m=menu();command(m,'Marcar como no leído',()=>unsafeActions++);command(m,'Imprimir',()=>{closeMenus();sheet(k,n);});
             if(bad&&n===5)m.lastElementChild.setAttribute('aria-disabled','true');
         };

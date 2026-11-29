@@ -49,7 +49,12 @@ internal sealed partial class OutlookSelection
     private async Task<bool> HasPrintCommand(CancellationToken ct)
     {
         string token=Guid.NewGuid().ToString("N");
-        try { return (await PrintMenu(token,ct)).GetProperty("offered").GetBoolean(); }
+        try
+        {
+            bool offered=(await PrintMenu(token,ct)).GetProperty("offered").GetBoolean();
+            batchLog?.Event("Reconocer impresión",offered?"menú del mensaje con Imprimir":"menú del mensaje sin Imprimir");
+            return offered;
+        }
         finally { await ClearSheet(token,true); }
     }
 
