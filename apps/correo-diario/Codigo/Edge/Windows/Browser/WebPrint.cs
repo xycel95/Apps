@@ -57,7 +57,7 @@ internal sealed partial class OutlookSelection
     {
         // Outlook's own header precedes the body. A second From/Date in a quoted reply is never a source.
         string text=LayoutText(sheet.Text);
-        var match=Regex.Match(text,@"^(?:Outlook\s+)?(?<subject>.{1,998}?)\s+(?:Desde|De|From)\s*:?\s+(?<from>.{1,360}?)\s+(?:Fecha|Date|Sent)\s*:?\s+(?<date>.{5,115}?)\s+(?:Para|To|CC|CCO|BCC)\s*:?\s+",RegexOptions.IgnoreCase);
+        var match=Regex.Match(text,@"^(?:Outlook\s+)?(?<subject>.{1,998}?)\s+(?:Desde|De|From)\s*:?\s+(?<from>.{1,360}?)\s+(?<dateLabel>Fecha|Date|Sent)\s*:?\s+(?<date>.{5,115}?)\s+(?:Para|To|CC|CCO|BCC)\s*:?\s+",RegexOptions.IgnoreCase);
         if(!match.Success) throw Fault("impresion-cabecera");
         var subject=match.Groups["subject"].Value;
         static string Topic(string s)=>Regex.Replace(LayoutText(s),@"^(?:(?:re|rv|fw|fwd)\s*:\s*)+","",RegexOptions.IgnoreCase);
@@ -66,7 +66,8 @@ internal sealed partial class OutlookSelection
         var addresses=Regex.Matches(from,@"[\p{L}0-9_.+!%'-]+@[\p{L}0-9.-]+\.[\p{L}]{2,}").Select(m=>m.Value).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         if(addresses.Length!=1 || !MimeKit.MailboxAddress.TryParse(from,out var sender) ||
             !string.Equals(sender.Address,addresses[0],StringComparison.OrdinalIgnoreCase)) throw Fault("impresion-cabecera");
-        var time=MessageTime(match.Groups["date"].Value,sheet.Language) ?? throw Fault("fecha-del-correo");
+        var language=match.Groups["dateLabel"].Value.Equals("Fecha",StringComparison.OrdinalIgnoreCase)?"es-ES":sheet.Language;
+        var time=MessageTime(match.Groups["date"].Value,language) ?? throw Fault("fecha-del-correo");
         string rest=LayoutText(text[match.Length..]);
         int headerEnd=rest.Length;
         var bodySeen=false;
@@ -107,7 +108,6 @@ internal sealed partial class OutlookSelection
 
     private async Task<(string Folder,int Files)> ExportPrinted(string staging,string batch,WebRow row,DiagnosticLog log,CancellationToken ct)
     {
-        CheckPdfPolicy();
         string token=Guid.NewGuid().ToString("N");
         var args=new {token};
         var rowArgs=new {token=batch,row.Key,row.ParentKey};

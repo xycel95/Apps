@@ -29,9 +29,38 @@ function printControls() {
     }
     return {scope,items};
 }
+// Outlook can replace a virtualized row after scrolling while its reading pane stays mounted.
+function printRowId(row) {
+    const fields=['data-item-id','data-itemid','data-message-id','data-convid','data-conversation-id','data-conversationid','data-selection-key'];
+    const parent=row.parentElement;
+    const wrapper=parent?.querySelectorAll('[role="option"],[role="row"],[role="listitem"],[role="treeitem"]').length===1?parent:null;
+    for(const field of fields) {
+        const value=row.getAttribute(field) || wrapper?.getAttribute(field);
+        if(value) return [field,value];
+    }
+    return null;
+}
+function verifyPrintRow(job) {
+    if(!job.list?.isConnected || location.href!==job.href) return false;
+    if(job.row.isConnected) return job.list.contains(job.row);
+    if(!job.provider) return false;
+    const rows=all(job.list,'[role="option"],[role="row"],[role="listitem"],[role="treeitem"]').filter(display);
+    const matching=rows.filter(r=>{
+        const id=printRowId(r);
+        return id && id[0]===job.provider[0] && id[1]===job.provider[1];
+    });
+    const marked=r=>r.matches('[aria-selected="true"],[aria-checked="true"],[data-is-selected="true"],[aria-current="true"],[aria-current="page"]') ||
+        !!r.querySelector('[role="checkbox"][aria-checked="true"],input[type="checkbox"]:checked') ||
+        !!r.id && job.list.getAttribute('aria-activedescendant')===r.id;
+    if(matching.length!==1 || !marked(matching[0]) || rows.some(r=>r!==matching[0] && !r.contains(matching[0]) && marked(r))) return false;
+    const texts=all(matching[0],'span,div,[title]').filter(e=>display(e) && !e.childElementCount).map(titleOf);
+    if(!texts.some(t=>subjectKey(t)===subjectKey(job.title))) return false;
+    job.row=matching[0];
+    return true;
+}
 function boundPrintCard() {
     const job=document.correoDiarioPrintPlan;
-    if(!job || !paneMember || !paneMember.startsWith('imprimir:') || !job.row.isConnected || location.href!==job.href) return null;
+    if(!job || !paneMember || !paneMember.startsWith('imprimir:') || !verifyPrintRow(job)) return null;
     const index=job.keys.indexOf(paneMember), live=printControls();
     if(index<0 || !live || live.scope!==job.scope || live.items.length!==job.items.length ||
         live.items.some((item,i)=>item.button!==job.items[i].button || item.area!==job.items[i].area ||
@@ -47,7 +76,7 @@ function bindPrintRow(row,token,prior,before,stale) {
     if(!live || !row || !activeRow?.titles?.length) return null;
     const counts=memberCounts(live.items,live.scope).total;
     if(counts.size>1 || counts.size===1 && !counts.has(live.items.length) ||
-        !counts.size && (live.items.length!==1 || activeRow.group && !activeRow.child)) return null;
+        !counts.size && (live.items.length!==1 || !activeRow.child && (activeRow.group || activeRow.conversation && !activeRow.itemId))) return null;
     const wanted=activeRow.changed ? activeRow.snapshotSubjects || [] : activeRow.titles;
     const leaves=all(live.scope,'h1,h2,[role="heading"],[data-app-section="MailSubject" i],span,div').filter(e=>
         !e.childElementCount && display(e) && !withinContent(e) && !e.closest('button,[role="button"],[role="toolbar"]') &&
@@ -62,7 +91,7 @@ function bindPrintRow(row,token,prior,before,stale) {
     if(prev && prev.row===row && prev.href===location.href && prev.items.length===live.items.length &&
         prev.items.every((i,n)=>i.button===live.items[n].button)) return prev.keys;
     const keys=live.items.map((_,i)=>'imprimir:'+arg.ticket+':'+i);
-    document.correoDiarioPrintPlan={...live,row,href:location.href,keys,title:titles[0],text:live.items.map(i=>i.parts.map(b=>b.innerText))};
+    document.correoDiarioPrintPlan={...live,row,list:row.closest('[data-correo-lista]'),provider:printRowId(row),href:location.href,keys,title:titles[0],text:live.items.map(i=>i.parts.map(b=>b.innerText))};
     return keys;
 }
 function outlookPrint() {
@@ -75,7 +104,7 @@ function outlookPrint() {
     if(!item) return fail('impresion-identidad');
     if(operation==='sheet-files') {
         const cards=attachmentCards(printView());
-        if(!cards) return fail('lista-adjuntos');
+        if(!cards || !cards.length && job.items.length===1 && activeRow.hasFile) return fail('lista-adjuntos');
         return cards.map((c,index)=>{
             if(arg.bindFiles) c.setAttribute(fileTag,fileToken+':'+index);
             const [id,name,size]=fileFields(c);
@@ -145,7 +174,7 @@ function armPrintDocument(job) {
             if(!/(?:Desde|From|De)/i.test(markers) || !/(?:Fecha|Date|Sent)/i.test(markers)) {error='impresion-cabecera';return;}
             const allowed=new Set('main article section header footer div span p blockquote pre b strong u i em small sub sup br hr h1 h2 h3 h4 h5 h6 ul ol li table thead tbody tfoot tr th td colgroup col img a dl dt dd figure figcaption center font s strike code'.split(' '));
             const skipped=new Set('script style link meta title base noscript template'.split(' '));
-            const styles='display visibility font-family font-size font-weight font-style color background-color text-align text-decoration-line text-indent line-height white-space vertical-align direction unicode-bidi border-collapse border-spacing border-top border-right border-bottom border-left padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left list-style-type break-before break-after break-inside'.split(' ');
+            const styles='display visibility font-family font-size font-weight font-style color background-color text-align text-decoration-line text-indent line-height white-space vertical-align direction unicode-bidi flex-direction flex-wrap justify-content align-items align-self gap grid-template-columns grid-template-rows object-fit border-collapse border-spacing border-top border-right border-bottom border-left padding-top padding-right padding-bottom padding-left margin-top margin-right margin-bottom margin-left list-style-type break-before break-after break-inside'.split(' ');
             let nodes=0;
             const imgSources=new Set();
             function copy(el) {
@@ -176,6 +205,9 @@ function armPrintDocument(job) {
             }
             host=document.createElement('section');host.id='cd-hoja-'+job.token;
             const shadow=host.attachShadow({mode:'open'}), sheet=document.createElement('article');
+            const paperStyle=doc.defaultView.getComputedStyle(root);
+            for(const name of ['font-family','font-size','color','line-height','direction','margin-top','margin-right','margin-bottom','margin-left',
+                'padding-top','padding-right','padding-bottom','padding-left']) sheet.style.setProperty(name,paperStyle.getPropertyValue(name));
             for(const node of root.childNodes) {const n=copy(node);if(n) sheet.append(n);}
             shadow.append(sheet);document.body.append(host);
             style=document.createElement('style');

@@ -397,7 +397,8 @@ internal sealed partial class OutlookSelection(EdgeSession session)
 
     private async Task<WebResult> ExportBatch(string destination,IProgress<string> progress,DiagnosticLog log,string token,CancellationToken ct)
     {
-        // Check the destination before changing the selection in this window.
+        // Check printing and the destination before changing the selection in this window.
+        CheckPdfPolicy();
         Directory.CreateDirectory(destination);
         string runId=Guid.NewGuid().ToString("N");
         var probe=Path.Combine(destination,".CorreoDiario-"+runId+".tmp");

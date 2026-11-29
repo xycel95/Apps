@@ -245,7 +245,7 @@ function folderRows() {
         if(!row || !activeInList(row) || selectionCount()>1 || rows.some(r=>r!==row && r!==parent && !r.contains(row) && checked(r))) return null;
         if(operation==="rows-print-current") {
             const job=document.correoDiarioPrintPlan;
-            return job?.row===row && boundPrintCard() ? job.title : null;
+            return job && boundPrintCard() && job.row===row ? job.title : null;
         }
         const plan=bindPrintRow(row,token,prior,arg.before,!!arg.before && screenStamp()===arg.before);
         if(plan && arg.alreadyVisible) {

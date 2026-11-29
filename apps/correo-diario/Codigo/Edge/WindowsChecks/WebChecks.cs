@@ -612,6 +612,15 @@ if(mode==='single'||mode==='protected'){get('selection').hidden=true;openMail(1)
             Scenario("impresion-incierta","Verificados 0 de 5");
             Check(Directory.GetDirectories(prints).Length==priorOutputs && !Directory.GetFiles(prints).Any(),
                 "un asunto incorrecto, una conversación parcial, un archivo distinto, un cuerpo ajeno y una impresión bloqueada quedan pendientes");
+            var large=Directory.CreateDirectory(Path.Combine(sandbox,"impresion-virtual")).FullName;
+            form.Invoke(()=>Desc(form).OfType<TextBox>().Single(x=>x.AccessibleName=="Carpeta de destino").Text=large);
+            Navigate("impresion-virtual");Go("Exportar selección web");
+            var longBatch=Wait(()=>Ui(()=>ButtonFor("Exportar selección web").Enabled),285);
+            if(!longBatch || !Status().Contains("Verificados 106 de 106")) {Console.WriteLine(Status());Go("Copiar diagnóstico");Console.WriteLine(Clipboard.GetText());}
+            Check(longBatch && Status().Contains("Verificados 106 de 106") && Directory.GetDirectories(large).Length==106 &&
+                !Directory.GetFiles(large).Any() && Directory.GetFiles(large,"*",SearchOption.AllDirectories).Length==110 &&
+                Enumerable.Range(1,106).All(n=>File.Exists(Path.Combine(large,$"2026-11-20_12.{n%60:D2}_autor{n}@example.test_Parte ficticio {n}","Correo.pdf"))),
+                "106 filas renderizadas de once en once conservan su identidad y se imprimen 106 PDF con cuatro adjuntos");
             Go("Cerrar ventana web");
             Check(Wait(()=>Ui(()=>Desc(form).OfType<Button>().Any(b=>b.Text=="Abrir Outlook web" && b.Enabled)
                 && !ButtonFor("Exportar selección web").Enabled && !ButtonFor("Cerrar ventana web").Enabled),20),"la sesión dedicada se cierra desde la aplicación");

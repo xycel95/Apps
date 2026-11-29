@@ -3,11 +3,11 @@
 <div id="folder" role="listbox" aria-label="Lista de mensajes"></div><div id="state" role="status"></div><main id="ReadingPaneContainerId"></main>
 <script>
 const folder=document.querySelector('#folder'),pane=document.querySelector('main'),state=document.querySelector('#state');
-const mode=new URLSearchParams(location.search).get('case'),bad=mode==='impresion-incierta',single=mode==='impresion-individual',count=single?1:bad?5:6;
+const mode=new URLSearchParams(location.search).get('case'),bad=mode==='impresion-incierta',single=mode==='impresion-individual',virtual=mode==='impresion-virtual',count=virtual?106:single?1:bad?5:6;
 const image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFUlEQVR4nGPYx6BxwkaDAUhpuJ0AAB14BC+fQndGAAAAAElFTkSuQmCC';
 const samplePdf='JVBERi0xLjcKJcK1wrYKCjEgMCBvYmoKPDwvVHlwZS9DYXRhbG9nL1BhZ2VzIDIgMCBSPj4KZW5kb2JqCgoyIDAgb2JqCjw8L1R5cGUvUGFnZXMvQ291bnQgMS9LaWRzWzQgMCBSXT4+CmVuZG9iagoKMyAwIG9iago8PC9Gb250PDwvaGVsdiA1IDAgUj4+Pj4KZW5kb2JqCgo0IDAgb2JqCjw8L1R5cGUvUGFnZS9NZWRpYUJveFswIDAgNTk1IDg0Ml0vUm90YXRlIDAvUmVzb3VyY2VzIDMgMCBSL1BhcmVudCAyIDAgUi9Db250ZW50c1s2IDAgUl0+PgplbmRvYmoKCjUgMCBvYmoKPDwvVHlwZS9Gb250L1N1YnR5cGUvVHlwZTEvQmFzZUZvbnQvSGVsdmV0aWNhL0VuY29kaW5nL1dpbkFuc2lFbmNvZGluZz4+CmVuZG9iagoKNiAwIG9iago8PC9MZW5ndGggOTQvRmlsdGVyL0ZsYXRlRGVjb2RlPj4Kc3RyZWFtCnjaRccxCoAwDEbhPafIDWxq+gdBHAQXNyGbOAhaHHRw8fzWSR48+Oim3kk4lIQ1sllkv6g69vNhEfbMc6uKjNoSNiTsVhQDBIrVfitS+ecaYg1yt/hIg9NEL5/DF38KZW5kc3RyZWFtCmVuZG9iagoKeHJlZgowIDcKMDAwMDAwMDAwMCA2NTUzNSBmIAowMDAwMDAwMDE2IDAwMDAwIG4gCjAwMDAwMDAwNjIgMDAwMDAgbiAKMDAwMDAwMDExNCAwMDAwMCBuIAowMDAwMDAwMTU1IDAwMDAwIG4gCjAwMDAwMDAyNjIgMDAwMDAgbiAKMDAwMDAwMDM1MSAwMDAwMCBuIAoKdHJhaWxlcgo8PC9TaXplIDcvUm9vdCAxIDAgUj4+CnN0YXJ0eHJlZgo1MTMKJSVFT0YK';
 const subject=id=>'Parte ficticio '+id;
-const ids=n=>!bad && n===2?[21,22,23]:[n];
+const ids=n=>!bad && !virtual && n===2?[21,22,23]:[n];
 const filenames=k=>k===3?['archivo.pdf','lista.txt']:k===21||k===5||single?['resumen.txt']:[];
 const rows=[], actionMenus=new Set();let unsafeActions=0;
 function add(root,tag,text='',attrs={}) {const e=root.ownerDocument.createElement(tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,v);e.textContent=text;root.append(e);return e;}
@@ -25,7 +25,7 @@ function sheet(k,n) {
     const root=d.body;
     add(root,'div','Outlook');add(root,'hr');add(root,'strong',(bad&&n===1?'Asunto equivocado':subject(n)));add(root,'hr');
     const table=add(root,'table');
-    for(const [label,value] of [['Desde','Remitente de prueba <autor'+k+'@example.test>'],['Fecha','Vie 20/11/2026 12:'+String(k).padStart(2,'0')],['Para','Equipo <destino@example.test>']]){
+    for(const [label,value] of [['Desde','Remitente de prueba <autor'+k+'@example.test>'],['Fecha','Vie 20/11/2026 12:'+String(k%60).padStart(2,'0')],['Para','Equipo <destino@example.test>']]){
         const r=add(table,'tr');add(r,'th',label);add(r,'td',value);
     }
     const names=filenames(k);
@@ -49,7 +49,7 @@ function tile(area,k,name) {
 function body(area,text){const b=add(area,'div','',{role:'document','aria-label':'Cuerpo del mensaje'});for(const p of text)add(b,'p',p);return b;}
 function show(n) {
     closeMenus();state.textContent='';pane.replaceChildren();
-    for(let j=0;j<rows.length;j++) rows[j].setAttribute('aria-selected',String(j===n-1));
+    if(!virtual) for(let j=0;j<rows.length;j++) rows[j].setAttribute('aria-selected',String(j===n-1));
     const keys=ids(n);const h=add(pane,'h2',subject(n),{'aria-description':(bad&&n===2?3:keys.length)+' mensajes'});
     for(const k of keys){
         const card=add(pane,'section'),header=add(card,'div'),left=add(header,'div');
@@ -59,7 +59,7 @@ function show(n) {
             const m=menu();command(m,'Marcar como no leído',()=>unsafeActions++);command(m,'Imprimir',()=>{closeMenus();sheet(k,n);});
             if(bad&&n===5)m.lastElementChild.setAttribute('aria-disabled','true');
         };
-        const addr=add(card,'div');add(addr,'h3','Para: Equipo');add(addr,'time','20/11/2026 12:'+String(k).padStart(2,'0'));
+        const addr=add(card,'div');add(addr,'h3','Para: Equipo');add(addr,'time','20/11/2026 12:'+String(k%60).padStart(2,'0'));
         for(const file of filenames(k))tile(card,k,file);
         body(card,paragraphs(k));
         if(k===21)body(card,['Segundo segmento del mismo mensaje.']);
@@ -67,7 +67,25 @@ function show(n) {
         if(k===1||k===5||k===6)body(add(card,'blockquote','',{class:'quote'}),[cited(k)]);
     }
 }
-for(let n=1;n<=count;n++){const row=add(folder,'div','',{role:'option','aria-selected':'true','data-convid':'seleccion-'+n});
-    add(row,'span',subject(n));row.onclick=()=>show(n);rows.push(row);}
+function makeRow(n,parent) {
+    const row=add(parent,'div','',{role:'option','aria-selected':'true','data-item-id':'seleccion-'+n,'aria-posinset':n});
+    add(row,'span',subject(n));rows.push(row);return row;
+}
+if(virtual) {
+    const selected=new Set(Array.from({length:count},(_,i)=>i+1));
+    folder.style.cssText='position:relative;overflow:auto;height:240px;width:36%;float:left';
+    const pad=add(folder,'div');pad.style.height=(count*24)+'px';
+    function draw() {
+        pad.replaceChildren();rows.length=0;const top=Math.floor(folder.scrollTop/24);
+        for(let n=top+1;n<=Math.min(count,top+11);n++) {
+            const row=makeRow(n,pad);row.setAttribute('aria-selected',String(selected.has(n)));
+            row.style.cssText='position:absolute;left:0;width:98%;height:24px;top:'+((n-1)*24)+'px';
+            row.onclick=()=>{selected.clear();selected.add(n);show(n);draw();};
+        }
+    }
+    folder.onscroll=draw;draw();
+} else for(let n=1;n<=count;n++) {
+    const row=makeRow(n,folder);row.onclick=()=>show(n);
+}
 if(single)show(1);else state.textContent=count+' conversaciones seleccionadas';
 </script>
