@@ -1,5 +1,13 @@
 # Continuar CorreoDiario
 
+## 0.8.11 · 29/11/2026
+
+- CorreoDiario coteja el asunto completo con la cabecera impresa, incluso si empieza por «De» o contiene «de». Una respuesta que solo lleva texto citado conserva la cita en el PDF.
+- Cuando Outlook vuelve a dibujar una conversación, CorreoDiario vuelve a identificar cada mensaje y comprueba su contenido antes de imprimirlo. El diagnóstico distingue los fallos de asunto, fecha, cuerpo y conversación.
+- Los adjuntos que Outlook presenta como miniaturas se descargan desde la opción **Descargar** de cada imagen. La ventana de trabajo conserva el foco y el cursor físico.
+
+En Windows se superaron 65 comprobaciones de lectura y archivo y 181 de escritorio. Seis filas de ejemplo produjeron ocho carpetas con ocho PDF y cuatro adjuntos. Se comprobó el contenido de los tres PDF de una conversación cuyas tarjetas cambiaron de orden, una respuesta con solo una cita y los bytes de una imagen descargada desde su miniatura. Durante el lote otra ventana conservó el foco y el cursor físico. Una segunda selección de 106 mensajes produjo 106 PDF. En Outlook web real se inspeccionaron las tarjetas de una conversación y el menú de la miniatura. La exportación completa del buzón con esta versión queda pendiente de confirmación.
+
 ## 0.8.10 · 29/11/2026
 
 - **Exportar selección web** reconoce el botón **Más acciones** cuando Outlook lo identifica en inglés y la opción **Imprimir** contiene un icono antes del texto.

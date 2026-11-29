@@ -30,7 +30,7 @@ Para convertir mensajes EML o MSG que ya tengas en el ordenador, despliega **Arc
 
 ### Comprobaciones de la versión
 
-En Windows se superaron 65 comprobaciones de lectura y archivo y 174 de escritorio. La prueba con la disposición bilingüe produjo ocho PDF y cuatro adjuntos a partir de seis filas. En una lista con solo once filas visibles se guardaron los 106 PDF y los cuatro adjuntos. Se comprobó que otra ventana conservaba el foco y el ratón. En Outlook web real se comprobaron seis asuntos y ocho menús con la opción Imprimir habilitada. Una de las seis filas contenía tres mensajes. En una tarjeta de adjunto se comprobó también que Outlook habilitaba Descargar. La exportación completa del buzón con esta versión está pendiente de confirmación.
+En Windows se superaron 65 comprobaciones de lectura y archivo y 181 de escritorio. Seis filas de ejemplo produjeron ocho carpetas con ocho PDF y cuatro adjuntos. Se comprobó el contenido de los tres PDF de una conversación cuyas tarjetas cambiaron de orden, una respuesta con solo una cita y los bytes de una imagen descargada desde su miniatura. Durante el lote otra ventana conservó el foco y el cursor físico. Una segunda selección de 106 mensajes produjo 106 PDF. En Outlook web real se inspeccionaron las tarjetas de una conversación y el menú de la miniatura. La exportación completa del buzón con esta versión queda pendiente de confirmación.
 
 [Informe de Windows](VALIDACION-WINDOWS.json) · [Comprobación de las descargas](VALIDACION-PUBLICACION.json)
 
