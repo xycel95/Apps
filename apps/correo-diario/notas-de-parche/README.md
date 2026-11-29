@@ -1,5 +1,11 @@
 # Notas de parche
 
+## 0.8.10 · 29/11/2026
+
+- **Exportar selección web** reconoce el botón **Más acciones** cuando Outlook lo identifica en inglés y la opción **Imprimir** contiene un icono antes del texto.
+- La aplicación busca el asunto en la cabecera de la conversación que contiene los mensajes seleccionados. Outlook puede colocar el asunto encima del panel donde muestra el cuerpo y los adjuntos.
+- **Copiar diagnóstico** indica cuántos menús de mensaje ha detectado, si pudo relacionar el asunto con la fila y si el menú ofrecía **Imprimir**.
+
 ## 0.8.9 · 29/11/2026
 
 - **Exportar selección web** utiliza la opción **Imprimir** del propio mensaje cuando Outlook la ofrece en su cabecera. Genera `Correo.pdf` en segundo plano y toma el asunto, la dirección del remitente y la hora de la hoja de Outlook.

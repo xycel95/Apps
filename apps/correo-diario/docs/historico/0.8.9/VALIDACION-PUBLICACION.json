@@ -1,0 +1,48 @@
+{
+  "release_tag": "correo-diario-v0.8.9",
+  "release_url": "https://github.com/xycel95/Apps/releases/tag/correo-diario-v0.8.9",
+  "source_commit": "73ff31bf76209f8c4ed8131791c8db7249c6845e",
+  "published_downloads_verified": true,
+  "files": [
+    {
+      "filename": "CorreoDiario-Edge.exe",
+      "size_bytes": 86128679,
+      "sha256": "4a4bed920e17ef8264c21512695bd1595fb9c8967a4e60f6fc1302df54e6e80c",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.9/CorreoDiario-Edge.exe",
+      "public_download_verified": true,
+      "github_asset_digest_verified": true
+    },
+    {
+      "filename": "CorreoDiario_Edge_0.8.9.zip",
+      "size_bytes": 81958527,
+      "sha256": "6987b15d6ffbb510945bd41f33769308eb679eb93c7e5820c0945ee82250a1be",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.9/CorreoDiario_Edge_0.8.9.zip",
+      "public_download_verified": true,
+      "github_asset_digest_verified": true
+    },
+    {
+      "filename": "CorreoDiario_Edge_0.8.9_fuentes.zip",
+      "size_bytes": 1692957,
+      "sha256": "4f65f330636d8516889cc7bd0bc09b28ad9a0a9f09f597d0010025b3d8c6da05",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.9/CorreoDiario_Edge_0.8.9_fuentes.zip",
+      "public_download_verified": true,
+      "github_asset_digest_verified": true
+    },
+    {
+      "filename": "SHA256SUMS.txt",
+      "size_bytes": 374,
+      "sha256": "794a2ddb85f3877c08dfea942a96536cc869d7448cb306daae7c0ee2f3cc06be",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.9/SHA256SUMS.txt",
+      "public_download_verified": true,
+      "github_asset_digest_verified": true
+    },
+    {
+      "filename": "VALIDACION-WINDOWS.json",
+      "size_bytes": 4014,
+      "sha256": "a0a1ca56a6e98cc570373333170a6efe0001988a10da4f8fca4711699e400ad1",
+      "url": "https://github.com/xycel95/Apps/releases/download/correo-diario-v0.8.9/VALIDACION-WINDOWS.json",
+      "public_download_verified": true,
+      "github_asset_digest_verified": true
+    }
+  ]
+}

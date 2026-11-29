@@ -1,11 +1,11 @@
 {
-  "version": "0.8.9",
-  "source_commit": "73ff31bf76209f8c4ed8131791c8db7249c6845e",
-  "workflow_url": "https://github.com/xycel95/Apps/actions/runs/46242974965",
+  "version": "0.8.10",
+  "source_commit": "91e3409b0fddcf75e13980f87ea9a5a26706f1f4",
+  "workflow_url": "https://github.com/xycel95/Apps/actions/runs/46244815916",
   "windows": "Windows-2025Server-10.0.26100-SP0",
   "dotnet_sdk": "10.0.404",
   "core_tests_passed": 65,
-  "edge_diagnostic_tests_passed": 173,
+  "edge_diagnostic_tests_passed": 174,
   "stable_version_in_executable_and_diagnostic_verified": true,
   "native_startup_verified": true,
   "native_edge_window_detection_verified": true,
@@ -21,8 +21,8 @@
   "corporate_tenant_consent_verified": false,
   "real_outlook_export_verified": false,
   "user_mail_accessed": false,
-  "executable_sha256": "4a4bed920e17ef8264c21512695bd1595fb9c8967a4e60f6fc1302df54e6e80c",
-  "zip_sha256": "6987b15d6ffbb510945bd41f33769308eb679eb93c7e5820c0945ee82250a1be",
+  "executable_sha256": "f728f799479f41d20e2a378678cd08105a61cc6bb6fae5d8d011b1f7763e589f",
+  "zip_sha256": "a8b0381a7daf29069b2b5a067fb82f92f701c89699a5f1cf62f5064adf41ec92",
   "webdriver_outlook_selection_fixture_verified": true,
   "web_selection_test_messages": 106,
   "web_selection_single_message_verified": true,
@@ -85,5 +85,7 @@
   "outlook_print_fixture_verified_attachments": 4,
   "print_sheet_sender_time_subject_verified": true,
   "print_multiple_pages_images_and_negative_cases_verified": true,
-  "print_fixture_preserves_focus_and_pointer": true
+  "print_fixture_preserves_focus_and_pointer": true,
+  "outlook_nested_print_header_and_bilingual_menu_verified": true,
+  "print_menu_glyph_verified": true
 }
