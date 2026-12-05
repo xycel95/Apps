@@ -1,0 +1,275 @@
+'use strict';
+function solve(w, previous=null, following=null, progress=() => {}) {
+  const C = Core,
+    sh = w.shifts,
+    all = C.shiftMap(w),
+    idx = new Map(sh.map((s, i) => [s.id, i])),
+    target = C.targets(w, previous, following);
+  const dur = sh.map(C.minutes),
+    ranges = sh.map(C.segments);
+  let seed = 2166136261;
+  for (const c of w.key)
+    seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
+  const rand = () => {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    return (seed >>> 0) / 4294967296
+  };
+  function shuffle(a) {
+    for (let j = a.length - 1; j > 0; j--) {
+      const i = Math.floor(rand() * (j + 1));
+      [a[i], a[j]] = [a[j], a[i]]
+    }
+    return a
+  }
+  // Primero se construyen semanas válidas por persona. Ninguna mejora posterior puede romper sus bloqueos o reglas obligatorias.
+  const avail = [],
+    errors = [];
+  for (const [pi, p] of w.team.entries()) {
+    progress('Comprobando reglas · ' + p.name, Math.round(45 * pi / w.team.length));
+    const adj = C.nearby(previous, following, p.id, w.key),
+      outside = C.nextBoundary(adj),
+      rules = w.rules.filter(r => r.person === p.id);
+    const masks = new Map(rules.map(r => [r, Array.from({
+      length: 7
+    }, (_, d) => C.interval(w, r, d))]));
+    const weekly = rules.filter(r => C.counts.includes(r.type) && masks.get(r).some(Boolean));
+    const opts = [],
+      soft = [],
+      hits = [],
+      lockedDays = [];
+    for (let d = 0; d < 7; d++) {
+      const applicable = rules.filter(r => !C.counts.includes(r.type) && masks.get(r)[d]);
+      const hard = applicable.filter(r => r.hard),
+        flex = applicable.filter(r => !r.hard);
+      const fixed = C.cell(w, p.id, d),
+        special = new Set(applicable.filter(r => r.type === 'fixed').map(r => r.shift));
+      for (const r of weekly)
+        if (r.type === 'shiftCount' && r.op !== 'max' && masks.get(r)[d])
+          special.add(r.shift);
+      let ids = sh.map((_, i) => i).filter(i => sh[i].kind === 'work' || sh[i].kind === 'off' || special.has(sh[i].id));
+      if (fixed?.lock) {
+        ids = [idx.get(fixed.s)];
+        lockedDays.push(C.days[d])
+      }
+      ids = ids.filter(i => hard.every(r => C.okDaily(r, sh[i])));
+      opts.push(shuffle(ids));
+      if (!ids.length)
+        errors.push(p.name + ' · ' + C.days[d] + '. ' + [fixed?.lock ? 'Casilla bloqueada en ' + all[fixed.s].name : '', ...hard.map(r => C.ruleName(r, w))].filter(Boolean).join(' / ') + '.');
+      soft.push(sh.map(s => flex.filter(r => !C.okDaily(r, s)).length));
+      hits.push(sh.map(s => target.flatMap((t, j) => C.covers(t, p, d, s) ? [j] : [])));
+    }
+    if (opts.some(a => !a.length))
+      continue;
+    const patterns = [],
+      hardCount = weekly.filter(r => r.hard && ['offCount', 'shiftCount'].includes(r.type));
+    const specialReason = () => [...rules.filter(r => r.hard && masks.get(r).some(Boolean)).map(r => C.ruleName(r, w) + ' (' + C.when(r) + ')'), lockedDays.length ? 'bloqueos en ' + lockedDays.join(', ') : '', 'contrato ' + C.hours(p.contract) + ' h' + (w.allowOver ? ' (exceso permitido)' : ''), 'descanso ' + C.hours(w.rest) + ' h'].filter(Boolean).join(' · ');
+    const product = opts.reduce((n, a) => n * a.length, 1);
+    // Cotas de las cuotas que todavía se podrían alcanzar en los días restantes.
+    const counters = hardCount.map(r => {
+      const mask = masks.get(r);
+      const isMatch = i => r.type === 'offCount' ? sh[i].kind === 'off' : sh[i].id === r.shift;
+      const min = Array(8).fill(0),
+        max = Array(8).fill(0);
+      for (let d = 6; d >= 0; d--) {
+        min[d] = min[d + 1] + Number(mask[d] && opts[d].every(isMatch));
+        max[d] = max[d + 1] + Number(mask[d] && opts[d].some(isMatch))
+      }
+      return {
+        r,
+        mask,
+        isMatch,
+        min,
+        max
+      }
+    });
+    const initialEnd = C.previousBoundary(adj);
+    const reach = Array(8).fill(0);
+    for (let d = 6; d >= 0; d--)
+      reach[d] = reach[d + 1] + Math.min(...opts[d].map(i => dur[i]));
+    function advance(node, d, i) {
+      const h = node.h + dur[i],
+        range = ranges[i],
+        end = range.length ? d * 1440 + range.at(-1)[1] : node.end;
+      if ((!w.allowOver && h + reach[d + 1] > p.contract) || (range.length && (d * 1440 + range[0][0] - node.end < (node.end === initialEnd ? Math.max(w.rest, adj.restBefore) : w.rest) || outside - end < Math.max(w.rest, adj.restAfter))))
+        return null;
+      const ct = [];
+      for (let j = 0; j < counters.length; j++) {
+        const v = counters[j],
+          n = node.ct[j] + Number(v.mask[d] && v.isMatch(i));
+        if ((v.r.op !== 'min' && n + v.min[d + 1] > v.r.n) || (v.r.op !== 'max' && n + v.max[d + 1] < v.r.n))
+          return null;
+        ct.push(n)
+      }
+      return {
+        row: node.row.concat(i),
+        h,
+        end,
+        ct,
+        soft: node.soft + soft[d][i]
+      }
+    }
+    const historical = sh.map(s => adj.before.filter(t => t?.kind === 'work' && t.id === s.id).length);
+    const pastWork = adj.before.filter(s => s?.kind === 'work').length;
+    const pastWeekend = adj.before.slice(5).filter(s => s?.kind === 'work').length;
+    function rotation(row) {
+      const amounts = historical.slice();
+      let work = pastWork,
+        weekend = pastWeekend;
+      row.forEach((i, d) => {
+        if (sh[i].kind === 'work') {
+          amounts[i]++;
+          work++;
+          if (d >= 5)
+            weekend++
+        }
+      });
+      const concentration = amounts.reduce((sum, n) => sum + n * n, 0);
+      return (concentration + 2 * Math.pow(weekend - work * 2 / 7, 2)) / 1000
+    }
+    function finish(v) {
+      let penalty = v.soft;
+      const row = v.row.map(i => sh[i]);
+      for (const r of weekly) {
+        const violation = C.seriesRule(r, row, masks.get(r), adj);
+        if (violation && r.hard)
+          return;
+        penalty += violation
+      }
+      const h = Math.abs(p.contract - v.h);
+      patterns.push({
+        row: v.row,
+        cost: penalty * 420 + h + (v.h > p.contract ? h * 2 : 0) + rotation(v.row)
+      })
+    }
+    const root = {
+      row: [],
+      h: 0,
+      end: initialEnd,
+      ct: counters.map(() => 0),
+      soft: 0
+    };
+    // Con muchos tipos de turno se conserva una muestra diversa de combinaciones intermedias.
+    const wide = product > 100000;
+    if (!wide) {
+      const walk = (d, node) => {
+        if (d === 7) {
+          finish(node);
+          return
+        }
+        for (const i of opts[d]) {
+          const v = advance(node, d, i);
+          if (v)
+            walk(d + 1, v)
+        }
+      };
+      walk(0, root)
+    }
+    else {
+      let pool = [root];
+      for (let d = 0; d < 7; d++) {
+        const next = [];
+        for (const parent of pool)
+          for (const i of opts[d]) {
+            const v = advance(parent, d, i);
+            if (!v)
+              continue;
+            if (d === 6) {
+              finish(v);
+              continue
+            }
+            v.rank = rand() + Math.min(.4, v.soft * .05) + Math.abs(v.h - p.contract * (d + 1) / 7) / 24000;
+            next.push(v)
+          }
+        if (d < 6)
+          pool = next.sort((a, b) => a.rank - b.rank).slice(0, 3000)
+      }
+    }
+    if (!patterns.length) {
+      errors.push(p.name + ' · ' + (wide ? 'No se ha encontrado una combinación en la búsqueda ampliada. ' : 'No hay una combinación válida para esta semana. ') + specialReason() + '.');
+      continue
+    }
+    avail.push({
+      p,
+      hits,
+      patterns,
+      chosen: null
+    });
+  }
+  if (errors.length)
+    return {
+      errors
+    };
+  // Mejora por empleado, con varios órdenes iniciales. Cada mínimo pendiente pesa más que una preferencia.
+  const weight = 100000;
+  let best = null,
+    bestCost = Infinity;
+  function alter(emp, pattern, used, sign) {
+    if (pattern)
+      pattern.row.forEach((s, d) => emp.hits[d][s].forEach(t => used[t] += sign))
+  }
+  let sorted = [...avail].sort((a, b) => a.patterns.length - b.patterns.length);
+  for (let trial = 0; trial < 5; trial++) {
+    progress('Ajustando cobertura y contratos', 48 + trial * 10);
+    const used = target.map(t => t.external);
+    avail.forEach(e => e.chosen = null);
+    let order = trial === 0 ? [...sorted] : shuffle([...sorted]);
+    for (let pass = 0; pass < 7; pass++) {
+      let improved = false;
+      for (const e of order) {
+        const old = e.chosen;
+        alter(e, old, used, -1);
+        const benefit = e.hits.map(opts => opts.map(js => js.reduce((n, j) => n + (used[j] < target[j].need ? weight : 0), 0)));
+        function value(a) {
+          let score = -a.cost;
+          for (let d = 0; d < 7; d++)
+            score += benefit[d][a.row[d]];
+          return score
+        }
+        let winner = old,
+          peak = old ? value(old) : -Infinity;
+        const patterns = e.patterns,
+          k = Math.floor(rand() * patterns.length);
+        for (let i = 0; i < patterns.length; i++) {
+          const a = patterns[(i + k) % patterns.length],
+            v = value(a);
+          if (v > peak) {
+            peak = v;
+            winner = a
+          }
+        }
+        e.chosen = winner;
+        alter(e, winner, used, 1);
+        if (winner !== old)
+          improved = true
+      }
+      if (!improved)
+        break;
+      order = shuffle([...order])
+    }
+    const cost = used.reduce((n, u, j) => n + Math.max(0, target[j].need - u) * weight, 0) + avail.reduce((n, e) => n + e.chosen.cost, 0);
+    if (cost < bestCost) {
+      bestCost = cost;
+      best = Object.fromEntries(avail.map(e => [e.p.id, e.chosen.row.map((i, d) => ({
+        s: sh[i].id,
+        lock: !!C.cell(w, e.p.id, d)?.lock
+      }))]))
+    }
+    if (cost === 0)
+      break
+  }
+  const audit = C.audit({
+    ...w,
+    plan: best
+  }, previous, following);
+  const hard = audit.issues.filter(i => i.kind === 'hard');
+  if (hard.length)
+    return {
+      errors: hard.map(x => x.text)
+    };
+  return {
+    plan: best,
+    audit
+  }
+}

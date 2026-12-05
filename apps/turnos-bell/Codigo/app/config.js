@@ -1,0 +1,416 @@
+'use strict';
+const roleNames = week => [...new Set(week.team.map(p => p.role))].sort((a, b) => a.localeCompare(b, 'es'));
+const roleSelect = (name, current, week) => sel(name, [['', 'Todo el equipo'], ...[...new Set([...roleNames(week), ...(current ? [current] : [])])].map(r => [r, r])], current);
+const scopeNote = () => '<p class="hint" style="margin-top:13px">La configuración pertenece a la semana del ' + E(C.fmt(w().key)) + '. Las semanas nuevas pueden heredarla.</p>';
+function teamPage() {
+  const x = w();
+  return head('Equipo y reglas', 'Gestiona los contratos y combina condiciones para cada persona.', btn('Añadir empleado', 'editperson', 'plus', 'primary', '', '', x.closed)) + '<section class="panel"><div class="scroll"><table class="data"><thead><tr><th>Empleado</th><th>Puesto</th><th>Contrato semanal</th><th>Reglas</th><th></th></tr></thead><tbody>' + x.team.map(p => {
+    const r = x.rules.filter(r => r.person === p.id);
+    return '<tr><td>' + person(p) + '</td><td>' + E(p.role) + '</td><td>' + C.hours(p.contract) + ' h</td><td>' + btn(r.length + ' ' + (r.length === 1 ? 'regla' : 'reglas'), 'personrules', 'layers', 'small', p.id) + '</td><td>' + btn('Editar', 'editperson', 'edit', 'small', p.id, '', x.closed) + '</td></tr>'
+  }).join('') + '</tbody></table></div></section>' + scopeNote()
+}
+handlers.editperson = pid => {
+  const week = w();
+  if (week.closed)
+    return;
+  const p = week.team.find(p => p.id === pid) || {
+    id: C.id(),
+    name: '',
+    role: 'Equipo',
+    contract: 2400
+  };
+  modal(pid ? 'Editar empleado' : 'Añadir empleado', C.span(week.key), field('Nombre', inp('name', p.name, 'text', 'required maxlength="160" autofocus')) + '<div class="fields">' + field('Puesto', inp('role', p.role, 'text', 'required maxlength="160" list="roles"') + '<datalist id="roles">' + roleNames(week).map(r => '<option value="' + E(r) + '">').join('') + '</datalist>') + field('Horas semanales de contrato', inp('contract', p.contract / 60, 'number', 'min="0" max="168" step="any" required')) + '</div>', 'Guardar empleado', async f => {
+    const data = {
+      ...p,
+      name: f.get('name').trim(),
+      role: f.get('role').trim(),
+      contract: Math.round(Number(f.get('contract')) * 60)
+    };
+    await edit(k => {
+      if (pid)
+        Object.assign(k.team.find(p => p.id === pid), data);
+      else
+        k.team.push(data)
+    });
+    toast('Empleado guardado')
+  }, {
+    left: pid && week.team.length > 1 ? btn('Quitar de la semana', 'delperson', 'trash', 'danger small', pid) : ''
+  })
+};
+handlers.delperson = pid => {
+  const p = w().team.find(p => p.id === pid);
+  modal('Quitar a ' + p.name, 'Solo afecta a esta semana.', '<p>Se quitarán sus asignaciones y sus reglas de este cuadrante. Los demás cuadrantes guardados conservan su información.</p>', 'Quitar empleado', async () => {
+    await edit(x => {
+      x.team = x.team.filter(p => p.id !== pid);
+      x.rules = x.rules.filter(r => r.person !== pid);
+      delete x.plan[pid]
+    })
+  })
+};
+handlers.personrules = pid => {
+  const week = w(),
+    p = week.team.find(p => p.id === pid),
+    rules = week.rules.filter(r => r.person === pid);
+  const rows = rules.map(r => '<div class="spread line"><div><strong>' + E(C.ruleName(r, week)) + '</strong><small style="display:block">' + E(C.when(r)) + '</small></div><div class="row">' + badge(r.hard ? 'Obligatoria' : 'Preferencia', r.hard ? 'neutral' : 'amber') + (!week.closed ? ib('Editar regla', 'editrule', 'edit', pid, r.id) : '') + '</div></div>').join('');
+  modal('Reglas de ' + p.name, p.role + ' · ' + C.hours(p.contract) + ' h semanales', '<div>' + (rows || '<p class="sub">Aún no hay reglas para esta persona.</p>') + '</div>' + (!week.closed ? btn('Añadir regla', 'editrule', 'plus', 'primary', pid) : ''), '', null, {
+    wide: true
+  })
+};
+handlers.editrule = (pid, rid) => {
+  const week = w();
+  if (week.closed)
+    return;
+  const p = week.team.find(p => p.id === pid);
+  const r = week.rules.find(r => r.id === rid) || {
+    id: C.id(),
+    person: pid,
+    type: 'fixed',
+    shift: week.shifts.find(s => s.kind === 'work').id,
+    hard: true,
+    days: [0, 1, 2, 3, 4, 5, 6],
+    from: '',
+    to: '',
+    n: 2,
+    op: 'eq'
+  };
+  const scope = !r.from && !r.to ? 'always' : r.from === r.to ? 'date' : r.from === week.key && r.to === C.add(week.key, 6) ? 'week' : 'range';
+  const body = field('Condición', sel('type', Object.entries(C.rnames), r.type)) + '<div id="rule-shift">' + field('Turno', sel('shift', week.shifts.map(s => [s.id, s.name]), r.shift)) + '</div><div id="rule-count" class="fields"><div id="rule-op">' + field('Cantidad', sel('op', [['eq', 'Exactamente'], ['min', 'Al menos'], ['max', 'Como máximo']], r.op)) + '</div>' + field('Número de días o turnos', inp('n', r.n ?? 2, 'number', 'min="0" max="7" step="1"')) + '</div><div class="fields">' + field('Prioridad', sel('hard', [['yes', 'Obligatoria'], ['no', 'Preferencia flexible']], r.hard ? 'yes' : 'no')) + field('Cuándo se aplica', sel('scope', [['always', 'Todas las semanas'], ['week', 'Solo esta semana'], ['date', 'Una fecha concreta'], ['range', 'Entre dos fechas']], scope)) + '</div><div id="rule-dates" class="fields"><div>' + field('Desde / fecha', inp('from', r.from || week.key, 'date')) + '</div><div id="rule-to">' + field('Hasta', inp('to', r.to || C.add(week.key, 6), 'date')) + '</div></div><div id="rule-days" class="gap6"><strong>Días de aplicación</strong><div class="daychecks">' + C.short.map((n, d) => '<label>' + inp('d' + d, '1', 'checkbox', (r.days.includes(d) ? 'checked ' : '') + 'aria-label="' + C.days[d] + '"') + '<span>' + n + '</span></label>').join('') + '</div></div><p class="note" id="rule-hint"></p><div id="rule-propagate">' + check('propagate', 'Actualizar también las semanas posteriores que ya estén abiertas', true) + '</div>';
+  modal(rid ? 'Editar regla' : 'Añadir regla', p.name, body, 'Guardar regla', async f => {
+    const type = f.get('type'),
+      scope = f.get('scope'),
+      from = scope === 'always' ? '' : scope === 'week' ? week.key : f.get('from'),
+      to = scope === 'always' ? '' : scope === 'date' ? from : scope === 'week' ? C.add(week.key, 6) : f.get('to');
+    const data = {
+      id: r.id,
+      person: pid,
+      type,
+      hard: f.get('hard') === 'yes',
+      days: scope === 'date' ? [0, 1, 2, 3, 4, 5, 6] : C.days.map((_, d) => d).filter(d => f.has('d' + d)),
+      from,
+      to
+    };
+    if (['fixed', 'ban', 'only', 'shiftCount'].includes(type))
+      data.shift = f.get('shift');
+    if (C.counts.includes(type)) {
+      data.n = Number(f.get('n'));
+      data.op = type === 'maxRun' ? 'max' : type === 'freeRun' ? 'min' : f.get('op')
+    }
+    if (!data.days.length)
+      throw Error('Selecciona al menos un día.');
+    if (from && to && to < from)
+      throw Error('La fecha final debe ser igual o posterior a la inicial.');
+    await mutate(state => {
+      for (const x of state.weeks) {
+        const current = x.key === week.key;
+        if (!current && (!f.has('propagate') || scope === 'week' || x.key < week.key || x.closed || !x.team.some(person => person.id === pid)))
+          continue;
+        if (current && x.closed)
+          throw Error('Esta semana está cerrada.');
+        const index = x.rules.findIndex(q => q.id === data.id);
+        if (!current && data.to && data.to < x.key) {
+          if (index >= 0)
+            x.rules.splice(index, 1);
+          continue
+        }
+        if (data.shift && !x.shifts.some(s => s.id === data.shift))
+          throw Error('El turno no existe en la semana del ' + C.fmt(x.key) + '. Puedes guardarlo solo en esta semana desmarcando la actualización de las posteriores.');
+        if (index >= 0)
+          x.rules[index] = C.copy(data);
+        else
+          x.rules.push(C.copy(data))
+      }
+    });
+    handlers.personrules(pid);
+    return false
+  }, {
+    left: rid ? btn('Eliminar regla', 'delrule', 'trash', 'danger small', pid, rid) : '',
+    setup(form) {
+      const tips = {
+        only: 'Permite librar. En los días en los que trabaje solo podrá hacer el turno elegido.',
+        fixed: 'Asigna el turno elegido en cada día marcado. También admite libres y vacaciones.',
+        ban: 'Excluye este turno de los días marcados.',
+        work: 'Exige un turno de trabajo. El generador elige cuál.',
+        offCount: 'Cuenta los días con un turno de tipo Libre dentro de los días marcados.',
+        freeRun: 'Busca un bloque de días libres seguidos dentro de los días marcados.',
+        maxRun: 'Limita las jornadas consecutivas. Se comprueba también la continuidad con semanas contiguas guardadas.',
+        shiftCount: 'Cuenta cuántas veces aparece el turno en los días marcados.'
+      };
+      const update = () => {
+        const t = form.elements.type.value,
+          sc = form.elements.scope.value,
+          hasShift = ['fixed', 'ban', 'only', 'shiftCount'].includes(t);
+        $('#rule-shift').style.display = hasShift ? '' : 'none';
+        for (const o of form.elements.shift.options)
+          o.disabled = t === 'only' && week.shifts.find(s => s.id === o.value)?.kind !== 'work';
+        if (hasShift && form.elements.shift.selectedOptions[0]?.disabled)
+          form.elements.shift.value = week.shifts.find(s => s.kind === 'work').id;
+        $('#rule-count').style.display = C.counts.includes(t) ? '' : 'none';
+        $('#rule-op').style.display = ['offCount', 'shiftCount'].includes(t) ? '' : 'none';
+        $('#rule-dates').style.display = ['date', 'range'].includes(sc) ? '' : 'none';
+        $('#rule-to').style.display = sc === 'range' ? '' : 'none';
+        $('#rule-days').style.display = sc === 'date' ? 'none' : '';
+        $('#rule-propagate').style.display = sc !== 'week' && st.weeks.some(x => x.key > week.key && !x.closed && x.team.some(q => q.id === pid)) ? '' : 'none';
+        form.elements.from.required = ['date', 'range'].includes(sc);
+        form.elements.to.required = sc === 'range';
+        form.elements.n.required = C.counts.includes(t);
+        $('#rule-hint').textContent = tips[t]
+      };
+      form.elements.type.onchange = update;
+      form.elements.scope.onchange = update;
+      update()
+    }
+  })
+};
+handlers.delrule = (pid, rid) => {
+  const current = w(),
+    also = st.weeks.some(x => x.key > current.key && !x.closed && x.rules.some(r => r.id === rid));
+  modal('Eliminar regla', C.ruleName(current.rules.find(r => r.id === rid), current), '<p>La regla se quitará de la configuración de esta semana.</p>' + (also ? check('later', 'Quitar también esta regla de las semanas posteriores abiertas', true) : ''), 'Eliminar regla', async f => {
+    await mutate(s => {
+      for (const x of s.weeks)
+        if (!x.closed && (x.key === current.key || f.has('later') && x.key > current.key))
+          x.rules = x.rules.filter(r => r.id !== rid)
+    });
+    handlers.personrules(pid);
+    return false
+  })
+};
+function shiftsPage() {
+  const week = w();
+  return head('Tipos de turno', 'Define los horarios, los descansos y las ausencias que utiliza el restaurante.', btn('Añadir turno', 'editshift', 'plus', 'primary', '', '', week.closed)) + '<div class="cards">' + week.shifts.map(s => '<section class="box"><div class="cardhead"><span class="badgecode" style="' + tone(s) + '">' + E(s.code) + '</span>' + (!week.closed ? ib('Editar ' + s.name, 'editshift', 'edit', s.id) : '') + '</div><h2>' + E(s.name) + '</h2><p class="sub">' + E(C.times(s)) + '</p><div class="divider" style="margin:15px 0"></div><div class="spread"><small>' + ({
+    work: 'Trabajo',
+    off: 'Día libre',
+    absence: 'Ausencia'
+  }[s.kind]) + '</small><b>' + C.hours(C.minutes(s)) + ' h</b></div></section>').join('') + '</div>' + scopeNote()
+}
+handlers.editshift = sid => {
+  const setup = !st && wizard,
+    week = setup ? wizard.week : w();
+  if (week.closed)
+    return;
+  const old = week.shifts.find(s => s.id === sid),
+    s = old || {
+      id: C.id(),
+      name: '',
+      code: '',
+      kind: 'work',
+      color: C.colors[week.shifts.length % C.colors.length],
+      parts: [['09:00', '17:00']],
+      pause: 0,
+      credit: 0
+    };
+  const body = '<div class="fields">' + field('Nombre del turno', inp('name', s.name, 'text', 'required maxlength="160"')) + field('Código para Excel', inp('code', s.code, 'text', 'required maxlength="12"')) + field('Tipo', sel('kind', [['work', 'Trabajo con horario'], ['off', 'Día libre'], ['absence', 'Ausencia o vacaciones']], s.kind)) + field('Color', inp('color', s.color, 'color')) + '</div><div id="workpart" class="stack"><div class="fields">' + field('Entrada', inp('start', s.parts[0]?.[0] || '09:00', 'time')) + field('Salida', inp('end', s.parts[0]?.[1] || '17:00', 'time')) + '</div>' + check('split', 'Turno partido con un segundo tramo', s.parts.length === 2) + '<div class="fields" id="secondpart">' + field('Segunda entrada', inp('start2', s.parts[1]?.[0] || '18:00', 'time')) + field('Segunda salida', inp('end2', s.parts[1]?.[1] || '21:00', 'time')) + '</div>' + field('Pausa no computable (minutos)', inp('pause', s.pause, 'number', 'min="0" max="1439" step="1"')) + '<p class="hint">Una salida anterior a la entrada se cuenta en el día siguiente. La pausa se descuenta de las horas. Para excluir una franja concreta de la cobertura, utiliza los dos tramos.</p></div><div id="creditpart">' + field('Horas computables sin trabajar', inp('credit', s.credit / 60, 'number', 'min="0" max="24" step="any"')) + '</div>';
+  modal(old ? 'Editar turno' : 'Añadir turno', setup ? 'Configuración inicial' : C.span(week.key), body, 'Guardar turno', async f => {
+    const kind = f.get('kind'),
+      snew = {
+        id: s.id,
+        name: f.get('name').trim(),
+        code: f.get('code').trim(),
+        kind,
+        color: f.get('color'),
+        parts: kind === 'work' ? [[f.get('start'), f.get('end')], ...(f.has('split') ? [[f.get('start2'), f.get('end2')]] : [])] : [],
+        pause: kind === 'work' ? Number(f.get('pause')) : 0,
+        credit: kind === 'work' ? 0 : Math.round(60 * Number(f.get('credit')))
+      };
+    const apply = x => {
+      if (old)
+        x.shifts[x.shifts.findIndex(q => q.id === s.id)] = snew;
+      else
+        x.shifts.push(snew)
+    };
+    if (setup) {
+      const temp = C.copy(week);
+      apply(temp);
+      C.validate({
+        format: 'TurnosBell',
+        version: 1,
+        store: wizard.store,
+        active: temp.key,
+        weeks: [{
+          ...temp,
+          team: [{
+            id: 'prueba',
+            name: 'Equipo',
+            role: 'Equipo',
+            contract: 0
+          }]
+        }]
+      });
+      wizard.week.shifts = temp.shifts;
+      render();
+      shiftListWizard();
+      return false
+    }
+    await edit(apply);
+    toast('Tipo de turno guardado')
+  }, {
+    left: old && !setup ? btn('Eliminar turno', 'delshift', 'trash', 'danger small', sid) : '',
+    setup(form) {
+      const update = () => {
+        const on = form.elements.kind.value === 'work';
+        $('#workpart').style.display = on ? '' : 'none';
+        $('#creditpart').style.display = on ? 'none' : '';
+        $('#secondpart').style.display = form.elements.split.checked ? '' : 'none';
+        for (const n of ['start', 'end'])
+          form.elements[n].required = on;
+        for (const n of ['start2', 'end2'])
+          form.elements[n].required = on && form.elements.split.checked
+      };
+      form.elements.kind.onchange = update;
+      form.elements.split.onchange = update;
+      update()
+    }
+  })
+};
+handlers.delshift = sid => {
+  const week = w(),
+    s = week.shifts.find(s => s.id === sid);
+  if (week.rules.some(r => r.shift === sid) || week.needs.some(n => n.shift === sid) || Object.values(week.plan).some(row => row.some(c => c?.s === sid)))
+    return message('El turno está en uso', 'Cambia antes las casillas, reglas o mínimos que utilizan «' + s.name + '» en esta semana.');
+  modal('Eliminar ' + s.name, '', '<p>Se quitará de los tipos de turno de esta semana.</p>', 'Eliminar turno', () => edit(x => {
+    x.shifts = x.shifts.filter(s => s.id !== sid)
+  }))
+};
+function coveragePage() {
+  const week = w(),
+    sm = C.shiftMap(week);
+  const rows = week.needs.map(n => '<tr><td><strong>' + E(sm[n.shift].name) + '</strong></td><td>' + E(n.role || 'Todo el equipo') + '</td>' + n.counts.map(c => '<td>' + c + '</td>').join('') + '<td>' + (!week.closed ? ib('Editar mínimo', 'editneed', 'edit', n.id) : '') + '</td></tr>').join('');
+  return head('Cobertura', 'Indica cuántas personas necesita el restaurante en cada turno.', btn('Añadir mínimo', 'editneed', 'plus', 'primary', '', '', week.closed)) + '<section class="panel"><div class="panelhead"><h2>Personal mínimo por turno</h2></div>' + (rows ? '<div class="scroll"><table class="data"><tr><th>Turno</th><th>Puesto</th>' + C.short.map((d, i) => '<th title="' + C.days[i] + '">' + d + '</th>').join('') + '<th></th></tr>' + rows + '</table></div>' : empty('layers', 'Define la cobertura habitual', 'Puedes fijar un mínimo para todo el equipo y otros por puesto.')) + '</section><p class="hint" style="margin:10px 0 18px">Los mínimos por puesto cuentan dentro del total del turno. Los eventos añaden un objetivo de presencia por franja horaria.</p><section class="box spread"><div class="gap6"><h2>Descanso y contrato</h2><p class="sub">' + C.hours(week.rest) + ' h mínimas entre jornadas · ' + (week.allowOver ? 'El generador puede superar el contrato' : 'El generador respeta el máximo contratado') + '</p></div>' + btn('Configurar', 'limits', 'filter', '', '', '', week.closed) + '</section>' + scopeNote()
+}
+handlers.limits = () => {
+  const week = w();
+  modal('Descanso y contrato', 'Ajustes del generador para esta semana.', field('Descanso mínimo entre jornadas (horas)', inp('rest', week.rest / 60, 'number', 'min="0" max="24" step="any" required')) + check('over', 'Permitir que la propuesta supere las horas de contrato', week.allowOver), 'Guardar ajustes', f => edit(x => {
+    x.rest = Math.round(60 * Number(f.get('rest')));
+    x.allowOver = f.has('over')
+  }))
+};
+handlers.editneed = nid => {
+  const week = w();
+  if (week.closed)
+    return;
+  const n = week.needs.find(n => n.id === nid) || {
+    id: C.id(),
+    shift: week.shifts.find(s => s.kind === 'work').id,
+    role: '',
+    counts: Array(7).fill(1)
+  };
+  modal(nid ? 'Editar mínimo' : 'Añadir mínimo', 'Número de personas que deben cubrir el turno cada día.', '<div class="fields">' + field('Turno', sel('shift', week.shifts.filter(s => s.kind === 'work').map(s => [s.id, s.name]), n.shift)) + field('Puesto', roleSelect('role', n.role, week)) + '</div><div class="fields three">' + C.days.map((day, d) => field(day, inp('d' + d, n.counts[d], 'number', 'min="0" max="9999" step="1" required'))).join('') + '</div>', 'Guardar mínimo', f => edit(x => {
+    const obj = {
+      id: n.id,
+      shift: f.get('shift'),
+      role: f.get('role'),
+      counts: C.short.map((_, d) => Number(f.get('d' + d)))
+    };
+    if (nid)
+      x.needs[x.needs.findIndex(n => n.id === nid)] = obj;
+    else
+      x.needs.push(obj)
+  }), {
+    left: nid ? btn('Eliminar mínimo', 'delneed', 'trash', 'small danger', nid) : ''
+  })
+};
+handlers.delneed = nid => modal('Eliminar mínimo', '', '<p>El generador dejará de exigir este mínimo de personal.</p>', 'Eliminar mínimo', () => edit(x => {
+  x.needs = x.needs.filter(n => n.id !== nid)
+}));
+function eventsPage() {
+  const week = w();
+  const all = st.weeks.some(x => x.events.length);
+  return head('Eventos', 'Ajusta el personal previsto para conciertos, partidos y días especiales.', (all ? btn('Reutilizar evento', 'reuseevent', 'copy', '', '', '', week.closed) : '') + btn('Añadir evento', 'editevent', 'plus', 'primary', '', '', week.closed)) + '<section class="panel"><div class="panelhead"><h2>' + E(C.span(week.key)) + '</h2></div>' + (week.events.length ? '<div class="tabpanel">' + [...week.events].sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start)).map(e => '<div class="spread line"><div class="row"><div class="eventdate"><b>' + Number(e.date.slice(8)) + '</b><small>' + E(C.fmt(e.date, {
+    month: 'short'
+  })) + '</small></div><div><h3>' + E(e.name) + '</h3><span class="hint">' + E(C.fmt(e.date, {
+    weekday: 'long'
+  }) + ' · ' + e.start + '–' + e.end + ' · ' + (e.role || 'Todo el equipo')) + '</span></div></div><div class="row">' + badge((e.pct > 0 ? '+' : '') + e.pct + ' % ventas', 'neutral') + badge(e.target + ' personas', 'green') + (!week.closed ? ib('Editar evento', 'editevent', 'edit', e.id) : '') + '</div></div>').join('') + '</div>' : empty('event', 'Semana sin eventos', 'Añade una fecha, un horario y el mínimo de personal que quieres tener presente.')) + '</section>'
+}
+handlers.editevent = eid => eventForm(eid);
+handlers.reuseevent = () => {
+  const list = orderWeeks().reverse().flatMap(k => k.events.map(e => ({
+    week: k,
+    e
+  })));
+  if (!list.length)
+    return;
+  modal('Reutilizar evento', 'Se copiarán la franja, la previsión y el objetivo de personal.', field('Evento guardado', sel('source', list.map((q, i) => [i, q.e.name + ' · ' + C.fmt(q.e.date, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric'
+  })]), 0)), 'Usar como base', f => {
+    const q = list[Number(f.get('source'))],
+      d = C.date(q.e.date).getUTCDay();
+    eventForm('', {
+      ...q.e,
+      id: C.id(),
+      date: C.add(w().key, (d + 6) % 7)
+    });
+    return false
+  })
+};
+function eventForm(eid='', template=null) {
+  const week = w();
+  if (week.closed)
+    return;
+  const found = week.events.find(e => e.id === eid),
+    base = C.forecast(week, week.key, '18:00', '22:00');
+  const e = found || template || {
+    id: C.id(),
+    name: '',
+    date: week.key,
+    start: '18:00',
+    end: '22:00',
+    role: '',
+    base,
+    pct: 25,
+    target: Math.ceil(base * 1.25)
+  };
+  const body = field('Nombre del evento', inp('name', e.name, 'text', 'required maxlength="160" placeholder="Ej. Partido en el barrio"')) + '<div class="fields three">' + field('Fecha', inp('date', e.date, 'date', 'required min="' + week.key + '" max="' + C.add(week.key, 6) + '"')) + field('Desde', inp('start', e.start, 'time', 'required')) + field('Hasta', inp('end', e.end, 'time', 'required')) + '</div>' + field('Puesto que necesita refuerzo', roleSelect('role', e.role, week)) + '<div class="fields">' + field('Personal habitual en esa franja', inp('base', e.base, 'number', 'min="0" max="9999" step="1" required')) + field('Variación prevista de ventas (%)', inp('pct', e.pct, 'number', 'min="-100" max="1000" required step="any"')) + '</div><div class="note" id="event-estimate"></div>' + field('Mínimo de personas durante el evento', inp('target', e.target, 'number', 'min="0" max="9999" step="1" required') + '<small>Puedes ajustar la sugerencia. Se comprueba la presencia efectiva en toda la franja y se mantienen los mínimos por turno.</small>');
+  modal(found ? 'Editar evento' : 'Añadir evento', C.span(week.key), body, 'Guardar evento', async f => {
+    const obj = {
+      id: e.id,
+      name: f.get('name').trim(),
+      date: f.get('date'),
+      start: f.get('start'),
+      end: f.get('end'),
+      role: f.get('role'),
+      base: Number(f.get('base')),
+      pct: Number(f.get('pct')),
+      target: Number(f.get('target'))
+    };
+    if (obj.start === obj.end)
+      throw Error('Indica una franja con entrada y salida diferentes.');
+    await edit(x => {
+      if (eid)
+        x.events[x.events.findIndex(a => a.id === eid)] = obj;
+      else
+        x.events.push(obj)
+    });
+    toast('Evento guardado')
+  }, {
+    left: found ? btn('Eliminar evento', 'delevent', 'trash', 'small danger', eid) : '',
+    setup(form) {
+      let manual = !!found || !!template,
+        manualBase = !!found || !!template;
+      const en = form.elements;
+      function estimate(update) {
+        const n = Math.max(0, Math.ceil(Number(en.base.value) * (1 + Number(en.pct.value) / 100)));
+        $('#event-estimate').textContent = 'Sugerencia según la previsión de ventas · ' + n + ' personas.';
+        if (update && !manual)
+          en.target.value = n
+      }
+      function range() {
+        if (!manualBase && C.validDate(en.date.value))
+          en.base.value = C.forecast(week, en.date.value, en.start.value, en.end.value, en.role.value);
+        estimate(true)
+      }
+      for (const k of ['date', 'start', 'end', 'role'])
+        en[k].onchange = range;
+      en.base.oninput = () => {
+        manualBase = true;
+        estimate(true)
+      };
+      en.pct.oninput = () => estimate(true);
+      en.target.oninput = () => manual = true;
+      estimate(false)
+    }
+  })
+}
+handlers.delevent = eid => modal('Eliminar evento', w().events.find(e => e.id === eid).name, '<p>Se quitará su objetivo de personal de esta semana.</p>', 'Eliminar evento', () => edit(x => {
+  x.events = x.events.filter(e => e.id !== eid)
+}));

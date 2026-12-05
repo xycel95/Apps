@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Turnos Bell · Cuadrantes</title>
+  <link rel="icon" href="@BELL@">
+  <script>/* theme.js */</script>
+  <style>/* style.css */</style>
+</head>
+<body>
+  <div id="app"><p class="loading">Abriendo Turnos Bell…</p></div>
+  <dialog id="dialog" aria-labelledby="modal-title"></dialog>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <section id="paper"></section>
+  <script id="model-source">/* model.js */</script>
+  <script id="solve-source" type="text/plain">/* solver.js */</script>
+  <script>/* excel.js */</script>
+  <script>/* ui.js */</script>
+  <script>/* desktop.js */</script>
+  <script>/* config.js */</script>
+  <script>/* files.js */</script>
+  <script>startApp().then(UpdateUI.resume);</script>
+</body>
+</html>

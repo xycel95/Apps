@@ -1,0 +1,4 @@
+TurnosBell/1
+version=1.1.0
+size=227840
+sha256=d73928a3050abb37970b4cc74245b720293c3ff7d992c1f8b75ac918ac3c957b
