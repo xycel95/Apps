@@ -176,7 +176,7 @@ const Excel = (() => {
           day: '2-digit',
           month: '2-digit'
         })), 'Asignadas (h)', 'Contrato (h)', 'Saldo (h)'];
-      const rows = [[cell(store + ' · Cuadrante semanal', 1)], [cell(C.span(w.key) + ' · ' + (w.closed ? 'Semana cerrada' : 'Borrador'), 2)], [], head.map(x => cell(x, 2))];
+      const rows = [[cell(store + ' · Cuadrante semanal', 1)], [cell(C.span(w.key) + ' · ' + C.scheduleStatus(w), 2)], [], head.map(x => cell(x, 2))];
       let h = 0,
         contract = 0;
       for (const p of w.team) {

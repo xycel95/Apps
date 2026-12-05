@@ -5,6 +5,7 @@ const C = Core,
 const E = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const Ipaths = {
   grid: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18M9 11v9m6-9v9"/>',
+  jobs: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12c5 3 13 3 18 0m-9 0v3"/>',
   team: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/>',
   layers: '<path d="m3 7 9-5 9 5-9 5zM3 12l9 5 9-5M3 17l9 5 9-5"/>',
@@ -110,7 +111,7 @@ function modal(title, subtitle, body, save='', callback=null, opts={}) {
   const token = modeToken,
     d = $('#dialog');
   d.className = opts.wide ? 'wide' : '';
-  d.innerHTML = '<form id="modal-form"><header class="modhead"><div><h2 id="modal-title">' + E(title) + '</h2>' + (subtitle ? '<p>' + E(subtitle) + '</p>' : '') + '</div>' + ib('Cerrar ventana', 'close', 'x') + '</header><div class="modbody stack">' + body + '<p class="formerr" id="form-error" role="alert"></p></div><footer class="modfoot">' + (opts.left || '') + btn(save ? 'Cancelar' : 'Cerrar', 'close') + (save ? '<button class="btn primary" type="submit">' + E(save) + '</button>' : '') + '</footer></form>';
+  d.innerHTML = '<form id="modal-form"><header class="modhead"><div><h2 id="modal-title">' + E(title) + '</h2>' + (subtitle ? '<p>' + E(subtitle) + '</p>' : '') + '</div>' + ib('Cerrar ventana', 'close', 'x') + '</header><div class="modbody stack">' + body + '<p class="formerr" id="form-error" role="alert"></p></div><footer class="modfoot">' + (opts.left || '') + btn(save ? (opts.cancelLabel || 'Cancelar') : 'Cerrar', 'close') + (save ? '<button class="btn primary" type="submit">' + E(save) + '</button>' : '') + '</footer></form>';
   d.showModal();
   const form = $('#modal-form');
   form.onsubmit = async ev => {
@@ -249,7 +250,7 @@ async function startApp() {
     $('#app').innerHTML = '<div class="hero"><div class="box stack"><h1>Recuperar los horarios</h1><p>' + E(e.message) + '</p>' + btn('Restaurar una copia', 'restore', 'up') + (db ? btn('Recuperar el guardado anterior', 'local-recovery', 'history') : '') + '</div></div>'
   }
 }
-const nav = [['grid', 'Cuadrante', 'grid'], ['team', 'Equipo y reglas', 'team'], ['shifts', 'Tipos de turno', 'clock'], ['coverage', 'Cobertura', 'layers'], ['events', 'Eventos', 'event'], ['history', 'Histórico', 'history'], ['files', 'Archivos', 'file']];
+const nav = [['grid', 'Cuadrante', 'grid'], ['team', 'Equipo y reglas', 'team'], ['roles', 'Tipos de puestos', 'jobs'], ['shifts', 'Tipos de turno', 'clock'], ['coverage', 'Cobertura', 'layers'], ['events', 'Eventos', 'event'], ['history', 'Histórico', 'history'], ['files', 'Archivos', 'file']];
 handlers.nav = (v) => {
   view = v;
   render();
@@ -266,15 +267,17 @@ function render() {
   const body = ({
     grid: dashboard,
     team: teamPage,
+    roles: rolesPage,
     shifts: shiftsPage,
     coverage: coveragePage,
     events: eventsPage,
     history: historyPage,
     files: filesPage
   }[view] || dashboard)();
-  $('#app').innerHTML = '<div class="layout"><aside class="side">' + brand() + '<nav aria-label="Navegación principal">' + nav.map(([v, l, i], n) => (n === 5 ? '<div class="navline"></div>' : '') + '<button class="navbtn ' + (view === v ? 'active' : '') + '"' + (view === v ? ' aria-current="page"' : '') + ' data-do="nav" data-a="' + v + '">' + ic(i) + l + '</button>').join('') + '</nav><div class="sidefoot"><div class="storeicon">' + ic('store') + '</div><div><strong>' + E(st.store) + '</strong><small>Restaurante</small></div></div></aside><main class="main"><div class="topbar"><div class="row">' + ib('Menú de navegación', 'menu', 'menu').replace('iconbtn', 'iconbtn menu') + '<div class="crumb">Planificación ' + ic('right').replace('class="ico"', 'class="ico" style="width:12px"') + ' <b>' + E(page[1]) + '</b></div></div>' + ('<div class="bar-tools">'+desktopButtons()+(demo ? btn('Salir del ejemplo', 'exitdemo', 'left', 'small') : '<div class="local"><i class="dot"></i> Guardado en este equipo</div>')+'</div>') + '</div><div class="mainin">' + (week.closed && view !== 'history' && view !== 'files' && view !== 'grid' ? '<div class="note" style="margin-bottom:14px">Semana cerrada. Puedes reabrirla desde el cuadrante.</div>' : '') + body + '</div></main></div>'
+  $('#app').innerHTML = '<div class="layout"><aside class="side">' + brand() + '<nav aria-label="Navegación principal">' + nav.map(([v, l, i]) => (v === 'history' ? '<div class="navline"></div>' : '') + '<button class="navbtn ' + (view === v ? 'active' : '') + '"' + (view === v ? ' aria-current="page"' : '') + ' data-do="nav" data-a="' + v + '">' + ic(i) + l + '</button>').join('') + '</nav><div class="sidefoot"><div class="storeicon">' + ic('store') + '</div><div><strong>' + E(st.store) + '</strong><small>Restaurante</small></div></div></aside><main class="main"><div class="topbar"><div class="row">' + ib('Menú de navegación', 'menu', 'menu').replace('iconbtn', 'iconbtn menu') + '<div class="crumb">Planificación ' + ic('right').replace('class="ico"', 'class="ico" style="width:12px"') + ' <b>' + E(page[1]) + '</b></div></div>' + ('<div class="bar-tools">'+desktopButtons()+(demo ? btn('Salir del ejemplo', 'exitdemo', 'left', 'small') : '<div class="local"><i class="dot"></i> Guardado en este equipo</div>')+'</div>') + '</div><div class="mainin">' + (week.closed && !['grid', 'history', 'files', 'roles'].includes(view) ? '<div class="note" style="margin-bottom:14px">Semana cerrada. Puedes reabrirla desde el cuadrante.</div>' : '') + body + '</div></main></div>'
 }
 function renderSetup() {
+  if (wizard?.week && !wizard.roles) wizard.roles = C.rolesFromWeeks([wizard.week]);
   const month = weekKey();
   const left = '<aside class="wbrand">' + brand() + '<div><h2>Turnos iniciales</h2><div class="start-shifts">' + (wizard?.week?.shifts || C.defaultShifts()).filter(s => s.kind === 'work').slice(0, 4).map(s => '<div><strong>' + E(s.name) + '</strong><span>' + E(C.times(s)) + '</span></div>').join('') + '</div></div><div class="row" style="color:#d9c6e1">' + ic('monitor') + '<small style="color:inherit">Guardado en este ordenador</small></div></aside>';
   const step = wizard?.step || 1;
@@ -283,7 +286,7 @@ function renderSetup() {
     form = '<div class="wstep"><span></span><span></span> Paso 1 de 2</div><div class="gap6"><h1>Configura tu restaurante</h1><p class="sub">Elige el tamaño inicial del equipo y la semana por la que quieres empezar.</p></div><form id="setup1" class="stack">' + field('Nombre del restaurante', inp('store', wizard?.store || 'Taco Bell', 'text', 'required maxlength="160"')) + '<div class="fields">' + field('Número de empleados', inp('count', wizard?.count || 8, 'number', 'min="1" max="9999" step="1" required')) + field('Horas semanales habituales', inp('contract', wizard?.contract ?? 40, 'number', 'min="0" max="168" step="any" required')) + '</div>' + field('Primera semana', inp('date', wizard?.date || month, 'date', 'required') + '<small>La semana empieza el lunes.</small>') + '<div><button type="submit" class="btn primary">Continuar ' + ic('arrow') + '</button></div></form><div class="introfoot">' + linkbtn('Probar con un ejemplo', 'demo', 'grid') + linkbtn('Restaurar una copia', 'restore', 'up') + '</div>'
   }
   else {
-    form = '<div class="wstep second"><span></span><span></span> Paso 2 de 2</div><div class="gap6"><h1>Prepara el equipo</h1><p class="sub">Puedes ajustar los nombres, contratos y turnos ahora o desde el cuadrante.</p></div><form id="setup2" class="stack"><div class="teamsetup"><div class="fields"><small>Nombre</small><small>Puesto</small><small>Horas</small></div>' + wizard.week.team.map((p, i) => '<div class="fields">' + inp('p' + i, p.name, 'text', 'required maxlength="160" aria-label="Nombre del empleado ' + (i + 1) + '"') + inp('r' + i, p.role, 'text', 'required maxlength="160" aria-label="Puesto del empleado ' + (i + 1) + '"') + inp('h' + i, p.contract / 60, 'number', 'min="0" max="168" step="any" required aria-label="Horas del empleado ' + (i + 1) + '"') + '</div>').join('') + '</div><div class="spread"><span><strong>Tipos de turno</strong><small style="display:block">' + E(wizard.week.shifts.map(s => s.name).join(' · ')) + '</small></span>' + btn('Configurar', 'wizard-shifts', 'clock', 'small') + '</div><div class="actions">' + btn('Atrás', 'wizard-back', 'left') + '<button class="btn primary" type="submit">Abrir mi cuadrante ' + ic('arrow') + '</button></div></form>'
+    form = '<div class="wstep second"><span></span><span></span> Paso 2 de 2</div><div class="gap6"><h1>Prepara el equipo</h1><p class="sub">Elige el puesto y las horas de contrato de cada persona.</p></div><form id="setup2" class="stack"><div class="spread"><div><strong>Tipos de puestos</strong><small style="display:block">' + E(wizard.roles.join(' · ')) + '</small></div>' + btn('Gestionar puestos', 'wizard-roles', 'jobs', 'small') + '</div><div class="teamsetup"><div class="fields"><small>Nombre</small><small>Puesto</small><small>Horas</small></div>' + wizard.week.team.map((p, i) => '<div class="fields">' + inp('p' + i, p.name, 'text', 'required maxlength="160" aria-label="Nombre del empleado ' + (i + 1) + '"') + roleSelect('r' + i, p.role, wizard.roles, false, 'required aria-label="Puesto del empleado ' + (i + 1) + '"') + inp('h' + i, p.contract / 60, 'number', 'min="0" max="168" step="any" required aria-label="Horas del empleado ' + (i + 1) + '"') + '</div>').join('') + '</div><div class="spread"><span><strong>Tipos de turno</strong><small style="display:block">' + E(wizard.week.shifts.map(s => s.name).join(' · ')) + '</small></span>' + btn('Configurar', 'wizard-shifts', 'clock', 'small') + '</div><div class="actions">' + btn('Atrás', 'wizard-back', 'left') + '<button class="btn primary" type="submit">Abrir mi cuadrante ' + ic('arrow') + '</button></div></form>'
   }
   $('#app').innerHTML = '<main class="hero"><div class="welcome-tools">'+desktopButtons()+'</div><div class="welcome">' + left + '<section class="wbody">' + form + '</section></div></main>';
   if (step === 1)
@@ -297,12 +300,13 @@ function renderSetup() {
         return showError(Error('Escribe el nombre del restaurante.'));
       const contract = Number(f.get('contract'));
       const prior = wizard?.week;
+      const roles = wizard?.roles || C.defaultRoles();
       const team = Array.from({
         length: count
       }, (_, i) => prior?.team[i] || {
         id: C.id(),
         name: i === 0 ? 'Ana' : 'Empleado ' + (i + 1),
-        role: i === 0 ? 'Gerencia' : 'Equipo',
+        role: i === 0 && roles.includes('Gerencia') ? 'Gerencia' : C.defaultTeamRole(roles),
         contract: Math.round(contract * 60)
       });
       const week = prior || C.blankWeek(C.monday(date));
@@ -314,6 +318,7 @@ function renderSetup() {
         count,
         date,
         contract,
+        roles,
         week
       };
       render()
@@ -328,6 +333,7 @@ function renderSetup() {
           version: 1,
           store: wizard.store,
           active: wizard.week.key,
+          roles: wizard.roles,
           weeks: [wizard.week]
         };
         await mutate(() => s);
@@ -471,6 +477,7 @@ handlers.demo = async () => {
     format: 'TurnosBell',
     version: 1,
     store: 'Taco Bell · Ejemplo',
+    roles: C.rolesFromWeeks([week]),
     active: week.key,
     weeks: [week]
   };
@@ -498,7 +505,7 @@ function dashboard() {
     g = a.gaps.length,
     hard = a.issues.filter(i => i.kind === 'hard'),
     locked = Object.values(week.plan).flat().filter(c => c?.lock).length;
-  const acts = btn('Exportar', 'export', 'down') + btn('Generar horario', 'generate', 'spark', 'primary', '', '', week.closed);
+  const acts = btn('Exportar', 'export', 'down') + (week.closed ? btn('Reabrir horario', 'weekstatus', 'edit') : btn('Generar horario', 'generate', 'spark') + btn('Guardar como definitivo', 'weekstatus', 'check', 'primary'));
   const kpis = metric('Equipo', week.team.length, 'Personas en el cuadrante', 'team', 'nav', 'team') + metric('Horas asignadas', C.hours(a.assigned) + ' h', 'De ' + C.hours(a.contract) + ' h contratadas', 'clock', 'audit') + metric('Cobertura', a.nTargets ? Math.round(a.met * 100 / a.nTargets) + ' %' : '—', a.nTargets ? (g ? g + ' mínimos pendientes' : 'Mínimos cubiertos') : 'Configurar mínimos', 'layers', a.nTargets ? 'audit' : 'nav', a.nTargets ? '' : 'coverage') + metric('Eventos', week.events.length, week.events.length ? 'Previstos esta semana' : 'Sin eventos previstos', 'event', 'nav', 'events');
   const grid = '<div class="scroll"><table class="roster"><thead><tr><th class="person">Empleado</th>' + C.days.map((n, d) => '<th class="' + (d >= 5 ? 'weekend' : '') + '">' + E(n) + '<b>' + Number(C.add(week.key, d).slice(8)) + '</b></th>').join('') + '<th class="balance">Horas<br>semanales</th></tr></thead><tbody>' + week.team.map(p => {
     const done = C.total(week, p.id, map);
@@ -506,10 +513,10 @@ function dashboard() {
       const c = C.cell(week, p.id, d),
         s = map[c?.s];
       return '<td><button class="shiftcell ' + (s ? '' : 'blank') + '" style="' + (s ? tone(s) : '') + '" type="button" data-do="cell" data-a="' + E(p.id) + '" data-b="' + d + '" aria-label="' + E(p.name + ', ' + C.days[d] + ', ' + (s ? s.name : 'sin asignar') + (c?.lock ? ', bloqueado' : '')) + '" title="' + E(s ? s.name + ' · ' + C.times(s) : 'Asignar turno') + '">' + (c?.lock ? ic('lock') : '') + '<span>' + E(s ? s.name : '＋') + '</span>' + (s?.kind === 'work' ? '<small>' + E(s.parts.length === 1 ? C.times(s) : 'Turno partido') + '</small>' : '') + '</button></td>'
-    }).join('') + '<td class="balance ' + (done === p.contract ? 'exact' : done > p.contract ? 'over' : 'under') + '"><b>' + C.hours(done) + ' h</b><small>de ' + C.hours(p.contract) + ' h</small></td></tr>'
+    }).join('') + '<td class="balance ' + (done === p.contract ? 'exact' : done > p.contract ? 'over' : 'under') + '"><b>' + C.hours(done) + ' h</b><small>de ' + C.hours(p.contract) + ' h</small>' + (done > p.contract ? '<small>+' + C.hours(done - p.contract) + ' h extra</small>' : '') + '</td></tr>'
   }).join('') + '</tbody></table></div>';
   const visible = [...hard, ...a.gaps, ...a.issues.filter(i => i.kind !== 'hard')];
-  return head('Cuadrante semanal', 'Planifica los turnos y revisa la cobertura del restaurante.', acts) + '<div class="kpis">' + kpis + '</div><section class="panel"><div class="panelhead"><div class="gap6"><div class="row"><small>Semana ' + C.weekNum(week.key) + '</small><button class="pill status ' + (week.closed ? 'green' : 'neutral') + '" title="' + (week.closed ? 'Reabrir la semana' : 'Cerrar la semana') + '" data-do="weekstatus">' + ic(week.closed ? 'lock' : 'edit') + (week.closed ? 'Cerrada' : 'Borrador') + '</button></div><h2>' + E(C.span(week.key)) + '</h2></div><div class="row"><div class="arrows">' + ib('Semana anterior', 'weekstep', 'left', '-7') + ib('Semana siguiente', 'weekstep', 'right', '7') + '</div>' + btn('Nueva semana', 'newweek', 'plus', 'small') + ib('Imprimir cuadrante', 'print', 'print') + '</div></div>' + grid + '<div class="legend">' + week.shifts.map(s => '<span><i class="dot" style="color:' + s.color + '"></i>' + E(s.name) + '</span>').join('') + '<span>' + ic('lock') + locked + ' bloqueadas</span></div></section><div class="below"><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('shield') + 'Revisión del cuadrante</h3>' + linkbtn('Ver detalle', 'audit') + '</div>' + (a.blank ? '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + a.blank + ' casillas sin asignar.</div>' : '') + (visible.slice(0, a.blank ? 1 : 2).map(i => '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + E(i.text) + '</div>').join('') || (!a.blank ? '<p class="detailrow">Contratos, reglas y cobertura al día.</p>' : '')) + '</section><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('event') + 'Eventos de la semana</h3>' + linkbtn(week.events.length ? 'Ver eventos' : 'Añadir evento', week.events.length ? 'nav' : 'editevent', '', week.events.length ? 'events' : '') + '</div>' + (week.events.length ? week.events.slice(0, 2).map(e => '<div class="detailrow"><i class="dot" style="color:#8f58a7"></i><div>' + E(e.name) + '<small>' + E(C.fmt(e.date, {
+  return head('Cuadrante semanal', 'Planifica los turnos y revisa la cobertura del restaurante.', acts) + '<div class="kpis">' + kpis + '</div><section class="panel"><div class="panelhead"><div class="gap6"><div class="row"><small>Semana ' + C.weekNum(week.key) + '</small><span class="pill status ' + (week.closed ? 'green' : 'neutral') + '">' + ic(week.closed ? 'check' : 'edit') + E(C.scheduleStatus(week)) + '</span></div><h2>' + E(C.span(week.key)) + '</h2></div><div class="row"><div class="arrows">' + ib('Semana anterior', 'weekstep', 'left', '-7') + ib('Semana siguiente', 'weekstep', 'right', '7') + '</div>' + btn('Nueva semana', 'newweek', 'plus', 'small') + ib('Imprimir cuadrante', 'print', 'print') + '</div></div>' + grid + '<div class="legend">' + week.shifts.map(s => '<span><i class="dot" style="color:' + s.color + '"></i>' + E(s.name) + '</span>').join('') + '<span>' + ic('lock') + locked + ' bloqueadas</span></div></section><div class="below"><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('shield') + 'Revisión del cuadrante</h3>' + linkbtn('Ver detalle', 'audit') + '</div>' + (a.blank ? '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + a.blank + ' casillas sin asignar.</div>' : '') + (visible.slice(0, a.blank ? 1 : 2).map(i => '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + E(i.text) + '</div>').join('') || (!a.blank ? '<p class="detailrow">Contratos, reglas y cobertura al día.</p>' : '')) + '</section><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('event') + 'Eventos de la semana</h3>' + linkbtn(week.events.length ? 'Ver eventos' : 'Añadir evento', week.events.length ? 'nav' : 'editevent', '', week.events.length ? 'events' : '') + '</div>' + (week.events.length ? week.events.slice(0, 2).map(e => '<div class="detailrow"><i class="dot" style="color:#8f58a7"></i><div>' + E(e.name) + '<small>' + E(C.fmt(e.date, {
     weekday: 'long',
     day: 'numeric'
   }) + ' · ' + e.start + '–' + e.end + ' · ' + e.target + ' personas') + '</small></div></div>').join('') : '<p class="detailrow sub">Añade un refuerzo para una franja concreta.</p>') + '</section></div>'
@@ -555,13 +562,15 @@ handlers.cell = (pid, n) => {
     }
   })
 };
-handlers.generate = async () => {
+handlers.generate = () => generateWeek(false);
+handlers['try-extra'] = () => generateWeek(true);
+async function generateWeek(allowExtraOnce) {
   const week = w();
   if (week.closed)
     return;
   const key = week.key;
   modal('Generando propuesta', C.span(key), '<div class="stack"><p id="phase">Revisando reglas, bloqueos y descansos…</p><div class="meter"><span id="bar" style="width:3%"></span></div></div>');
-  const res = await runWorker(week, ...neighbors(week), (t, v) => {
+  const res = await runWorker(allowExtraOnce ? {...week, allowOver:true} : week, ...neighbors(week), (t, v) => {
     if ($('#phase')) {
       $('#phase').textContent = t;
       $('#bar').style.width = v + '%'
@@ -570,12 +579,13 @@ handlers.generate = async () => {
   if (!res)
     return;
   closeModal();
+  const retryExtra = !week.allowOver && !allowExtraOnce ? btn('Probar con horas extra esta vez', 'try-extra', 'clock') : '';
   if (res.errors) {
-    modal('Revisa estas condiciones', 'El cuadrante actual se conserva.', '<ul>' + res.errors.map(t => '<li>' + E(t) + '</li>').join('') + '</ul>' + btn('Ir a equipo y reglas', 'torules', 'team'));
+    modal('Revisa estas condiciones', 'El cuadrante actual se conserva.', '<ul>' + res.errors.map(t => '<li>' + E(t) + '</li>').join('') + '</ul>' + btn('Ir a equipo y reglas', 'torules', 'team') + retryExtra);
     return
   }
   const a = res.audit;
-  modal('Propuesta de horario', C.span(key), '<div class="row">' + badge(C.hours(a.assigned) + ' h asignadas', 'green') + badge(!a.nTargets ? 'Sin mínimos de cobertura' : a.gaps.length ? a.gaps.length + ' mínimos pendientes' : 'Cobertura revisada', a.gaps.length || !a.nTargets ? 'amber' : 'green') + '</div><p>Se conservarán las casillas bloqueadas. Puedes revisar el cuadrante propuesto antes de aplicarlo.</p>' + proposalTable(week, res.plan) + issueList(a), 'Aplicar propuesta', async () => {
+  modal('Propuesta de horario', C.span(key), '<div class="row">' + badge(C.hours(a.assigned) + ' h asignadas', 'neutral') + badge(a.extra ? C.hours(a.extra) + ' h extra' : 'Sin horas extra', a.extra ? 'amber' : 'green') + (a.under ? badge(C.hours(a.under) + ' h por debajo de contrato', 'neutral') : '') + badge(!a.nTargets ? 'Sin mínimos de cobertura' : a.gaps.length ? a.gaps.length + ' mínimos pendientes' : 'Cobertura revisada', a.gaps.length || !a.nTargets ? 'amber' : 'green') + '</div><p>Se conservarán las casillas bloqueadas. Puedes revisar el cuadrante propuesto antes de aplicarlo.</p>' + proposalTable(week, res.plan) + issueList(a) + (a.gaps.length ? retryExtra : ''), 'Aplicar propuesta', async () => {
     await edit(x => {
       x.plan = res.plan
     });
@@ -583,7 +593,7 @@ handlers.generate = async () => {
   }, {
     wide: true
   })
-};
+}
 function proposalTable(week, plan) {
   const sm = C.shiftMap(week);
   return '<details><summary>Ver propuesta por empleado</summary><div class="scroll"><table class="data"><tr><th>Equipo</th>' + C.short.map(d => '<th>' + d + '</th>').join('') + '</tr>' + week.team.map(p => '<tr><td>' + E(p.name) + '</td>' + plan[p.id].map(c => '<td title="' + E(sm[c.s].name) + '">' + E(sm[c.s].code) + '</td>').join('') + '</tr>').join('') + '</table></div></details>'
@@ -595,9 +605,13 @@ handlers.torules = () => {
 handlers.weekstatus = () => {
   const week = w();
   const a = activeAudit();
-  modal(week.closed ? 'Reabrir semana' : 'Cerrar cuadrante', C.span(week.key), '<p>' + E(week.closed ? 'La semana volverá a estar disponible para editar.' : 'Al cerrar la semana quedará protegida frente a cambios. Podrás reabrirla desde aquí.') + '</p>' + (week.closed ? '' : issueList(a)), week.closed ? 'Reabrir semana' : 'Cerrar semana', () => mutate(s => {
-    s.weeks.find(x => x.key === week.key).closed = !week.closed
-  }))
+  const finalizing = !week.closed;
+  modal(finalizing ? 'Guardar horario definitivo' : 'Reabrir horario', C.span(week.key),
+    '<p>' + (finalizing ? 'La semana quedará marcada como definitiva en el cuadrante, en el histórico y en las exportaciones.' : 'La semana volverá a borrador para que puedas editarla.') + '</p>' + (finalizing ? issueList(a) : ''),
+    finalizing ? 'Guardar como definitivo' : 'Reabrir como borrador', async () => {
+      await mutate(s => { s.weeks.find(x => x.key === week.key).closed = finalizing; });
+      toast(finalizing ? 'Horario guardado como definitivo.' : 'Horario en borrador.');
+    }, {cancelLabel: finalizing ? 'Seguir en borrador' : 'Mantener definitivo'});
 };
 handlers.weekstep = async a => {
   const k = C.add(w().key, Number(a));
@@ -653,5 +667,5 @@ function historyPage() {
   }
   return head('Histórico', 'Consulta los cuadrantes guardados y crea semanas a partir de ellos.', btn('Nueva semana', 'newweek', 'plus', 'primary')) + '<div class="stack">' + [...groups].map(([y, months]) => '<section class="box"><h2>' + y + '</h2>' + [...months].map(([m, list]) => '<details open><summary>' + E(C.fmt(m + '-01', {
     month: 'long'
-  })) + ' · ' + list.length + ' ' + (list.length === 1 ? 'semana' : 'semanas') + '</summary>' + list.map(x => '<div class="spread library-row"><div><strong>' + E(C.span(x.key)) + '</strong><small style="display:block">' + x.team.length + ' personas · ' + C.hours(x.team.reduce((n, p) => n + C.total(x, p.id), 0)) + ' h asignadas</small></div><div class="row">' + badge(x.closed ? 'Cerrada' : 'Borrador', x.closed ? 'green' : 'neutral') + btn('Abrir', 'openweek', 'right', 'small', x.key) + '</div></div>').join('') + '</details>').join('') + '</section>').join('') + '</div>'
+  })) + ' · ' + list.length + ' ' + (list.length === 1 ? 'semana' : 'semanas') + '</summary>' + list.map(x => '<div class="spread library-row"><div><strong>' + E(C.span(x.key)) + '</strong><small style="display:block">' + x.team.length + ' personas · ' + C.hours(x.team.reduce((n, p) => n + C.total(x, p.id), 0)) + ' h asignadas</small></div><div class="row">' + badge(C.scheduleStatus(x), x.closed ? 'green' : 'neutral') + btn('Abrir', 'openweek', 'right', 'small', x.key) + '</div></div>').join('') + '</details>').join('') + '</section>').join('') + '</div>'
 }

@@ -47,6 +47,29 @@ const Core = (() => {
   const norm = s => String(s ?? '').trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
   const id = () => globalThis.crypto.randomUUID();
   const copy = o => JSON.parse(JSON.stringify(o));
+  const defaultRoles = () => ['Gerencia', 'Equipo'];
+  const defaultTeamRole = roles => roles.find(r => norm(r) === 'equipo') || roles[0];
+  function rolesFromWeeks(weeks) {
+    const found = new Set();
+    for (const week of weeks)
+      for (const list of [week.team, week.needs, week.events])
+        for (const item of list)
+          if (item.role?.trim()) found.add(item.role);
+    return found.size ? [...found] : defaultRoles();
+  }
+  function addRole(roles, value, reuse=false) {
+    const name = value.trim().replace(/\s+/gu, ' ');
+    if (!name || name.length > 160) throw Error('Escribe un nombre de puesto de entre 1 y 160 caracteres.');
+    const match = roles.find(r => r === name) || roles.find(r => norm(r).replace(/\s+/gu, ' ') === norm(name));
+    if (match) {
+      if (reuse) return match;
+      throw Error('Ya existe el puesto «' + match + '».');
+    }
+    roles.push(name);
+    return name;
+  }
+  const rulesFor = (week, personId) => [...(week.teamRules || []), ...week.rules.filter(r => r.person === personId)];
+  const scheduleStatus = week => week.closed ? 'Definitivo' : 'Borrador';
   const isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   function segments(s) {
     if (!s || s.kind !== 'work')
@@ -130,11 +153,12 @@ const Core = (() => {
       team,
       shifts: defaultShifts(),
       rules: [],
+      teamRules: [],
       needs: [],
       events: [],
       plan: {},
       rest: 720,
-      allowOver: false
+      allowOver: true
     }
   }
   function nextWeek(src, key, assign=false) {
@@ -143,6 +167,7 @@ const Core = (() => {
     w.closed = false;
     w.events = [];
     w.rules = w.rules.filter(r => !r.to || r.to >= key);
+    w.teamRules = (w.teamRules || []).filter(r => !r.to || r.to >= key);
     w.plan = assign ? Object.fromEntries(w.team.map(p => [p.id, Array.from({
       length: 7
     }, (_, d) => {
@@ -203,7 +228,7 @@ const Core = (() => {
       maxRun: String(r.n),
       shiftCount: s + ' · ' + cmpText[r.op] + ' ' + r.n
     }[r.type];
-    return rnames[r.type] + ' · ' + value
+    return (r.person ? '' : 'Regla general · ') + rnames[r.type] + ' · ' + value
   }
   function when(r) {
     const ds = r.days.length === 7 ? 'Toda la semana' : r.days.map(d => short[d]).join(' · ');
@@ -418,7 +443,8 @@ const Core = (() => {
       staff = [];
     let blank = 0,
       assigned = 0,
-      contract = 0;
+      contract = 0,
+      extra = 0, under = 0;
     for (const p of w.team) {
       const row = Array.from({
         length: 7
@@ -426,6 +452,8 @@ const Core = (() => {
       const hoursDone = row.reduce((n, s) => n + minutes(s), 0);
       assigned += hoursDone;
       contract += p.contract;
+      extra += Math.max(0, hoursDone - p.contract);
+      under += Math.max(0, p.contract - hoursDone);
       staff.push({
         p,
         hours: hoursDone
@@ -461,7 +489,7 @@ const Core = (() => {
           kind: 'hard',
           text: p.name + ' · descanso insuficiente antes de la semana siguiente.'
         });
-      for (const r of w.rules.filter(r => r.person === p.id)) {
+      for (const r of rulesFor(w, p.id)) {
         const mask = Array.from({
           length: 7
         }, (_, d) => interval(w, r, d));
@@ -486,7 +514,7 @@ const Core = (() => {
       if (hoursDone !== p.contract)
         issues.push({
           kind: 'hours',
-          text: p.name + ' · ' + hours(hoursDone) + ' de ' + hours(p.contract) + ' h (' + (hoursDone > p.contract ? '+' : '−') + hours(Math.abs(hoursDone - p.contract)) + ' h).'
+          text: p.name + ' · ' + hours(hoursDone) + ' de ' + hours(p.contract) + ' h · ' + hours(Math.abs(hoursDone - p.contract)) + (hoursDone > p.contract ? ' h extra.' : ' h por debajo del contrato.')
         })
     }
     const gaps = [];
@@ -494,6 +522,7 @@ const Core = (() => {
       if (actual[i] < t.need)
         gaps.push({
           kind: 'gap',
+          missing: t.need - actual[i],
           text: t.label + ' · ' + actual[i] + ' de ' + t.need + ' personas.',
           target: t
         })
@@ -504,6 +533,8 @@ const Core = (() => {
       blank,
       assigned,
       contract,
+      extra,
+      under,
       staff,
       met: ts.filter((t, i) => actual[i] >= t.need).length,
       nTargets: ts.length
@@ -538,9 +569,13 @@ const Core = (() => {
       chk(w.plan && typeof w.plan === 'object' && !Array.isArray(w.plan), 'Cuadrante.');
       for (const [pid, row] of Object.entries(w.plan))
         chk(ppl.has(pid) && Array.isArray(row) && row.length === 7 && row.every(c => c === null || (Object.hasOwn(sm, c?.s) && typeof c.lock === 'boolean')), 'Asignación sin empleado o turno reconocido.');
-      chk(unique(w.rules) && unique(w.needs) && unique(w.events), 'Listas de reglas, cobertura o eventos.');
-      for (const r of w.rules) {
-        chk(ident(r.id) && ppl.has(r.person) && Object.hasOwn(rnames, r.type) && typeof r.hard === 'boolean' && Array.isArray(r.days) && r.days.length && r.days.every(d => int(d, 0, 6)) && new Set(r.days).size === r.days.length && (!r.from || validDate(r.from)) && (!r.to || validDate(r.to)) && (!r.from || !r.to || r.from <= r.to), 'Regla o fechas.');
+      const general = w.teamRules === undefined ? [] : w.teamRules;
+      chk(unique(w.rules) && unique(general) && unique(w.needs) && unique(w.events), 'Listas de reglas, cobertura o eventos.');
+      chk(w.rules.every(r => ppl.has(r.person)) && general.every(r => !Object.hasOwn(r, 'person')), 'Destinatario de la regla.');
+      const rules = [...w.rules, ...general];
+      chk(unique(rules), 'Regla repetida.');
+      for (const r of rules) {
+        chk(ident(r.id) && Object.hasOwn(rnames, r.type) && typeof r.hard === 'boolean' && Array.isArray(r.days) && r.days.length && r.days.every(d => int(d, 0, 6)) && new Set(r.days).size === r.days.length && (!r.from || validDate(r.from)) && (!r.to || validDate(r.to)) && (!r.from || !r.to || r.from <= r.to), 'Regla o fechas.');
         if (['fixed', 'ban', 'only', 'shiftCount'].includes(r.type))
           chk(Object.hasOwn(sm, r.shift) && (r.type !== 'only' || sm[r.shift].kind === 'work'), 'Turno de una regla.');
         if (counts.includes(r.type))
@@ -553,6 +588,8 @@ const Core = (() => {
         chk(ident(e.id) && name(e.name) && validDate(e.date) && monday(e.date) === w.key && isTime(e.start) && isTime(e.end) && e.start !== e.end && typeof e.role === 'string' && e.role.length <= 160 && int(e.target, 0, 9999) && int(e.base, 0, 9999) && Number.isFinite(e.pct) && e.pct >= -100 && e.pct <= 1000, 'Evento o previsión.');
     }
     chk(state.weeks.some(w => w.key === state.active), 'Semana seleccionada.');
+    if (state.roles === undefined) state.roles = rolesFromWeeks(state.weeks);
+    chk(Array.isArray(state.roles) && state.roles.length && state.roles.every(name) && new Set(state.roles).size === state.roles.length, 'Tipos de puestos.');
     return state
   }
   return {
@@ -574,6 +611,7 @@ const Core = (() => {
     norm,
     id,
     copy,
+    defaultRoles, defaultTeamRole, rolesFromWeeks, addRole, rulesFor, scheduleStatus,
     isTime,
     segments,
     minutes,

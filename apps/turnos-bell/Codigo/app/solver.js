@@ -1,5 +1,16 @@
 'use strict';
 function solve(w, previous=null, following=null, progress=() => {}) {
+  const normal = solveWeek({...w, allowOver:false}, previous, following,
+    (label, value) => progress(label, w.allowOver ? Math.round(value * .55) : value));
+  if (!w.allowOver || (normal.plan && !normal.audit.gaps.length)) return normal;
+  const withExtra = solveWeek(w, previous, following,
+    (label, value) => progress('Revisando posibles horas extra · ' + label, 55 + Math.round(value * .45)));
+  if (!normal.plan) return withExtra;
+  if (!withExtra.plan) return normal;
+  const missing = result => result.audit.gaps.reduce((sum, gap) => sum + gap.missing, 0);
+  return missing(withExtra) < missing(normal) ? withExtra : normal;
+}
+function solveWeek(w, previous, following, progress) {
   const C = Core,
     sh = w.shifts,
     all = C.shiftMap(w),
@@ -30,7 +41,7 @@ function solve(w, previous=null, following=null, progress=() => {}) {
     progress('Comprobando reglas · ' + p.name, Math.round(45 * pi / w.team.length));
     const adj = C.nearby(previous, following, p.id, w.key),
       outside = C.nextBoundary(adj),
-      rules = w.rules.filter(r => r.person === p.id);
+      rules = C.rulesFor(w, p.id);
     const masks = new Map(rules.map(r => [r, Array.from({
       length: 7
     }, (_, d) => C.interval(w, r, d))]));
@@ -140,7 +151,8 @@ function solve(w, previous=null, following=null, progress=() => {}) {
       const h = Math.abs(p.contract - v.h);
       patterns.push({
         row: v.row,
-        cost: penalty * 420 + h + (v.h > p.contract ? h * 2 : 0) + rotation(v.row)
+        extra: Math.max(0, v.h - p.contract),
+        cost: penalty * 420 + h + rotation(v.row)
       })
     }
     const root = {
@@ -201,9 +213,10 @@ function solve(w, previous=null, following=null, progress=() => {}) {
     return {
       errors
     };
-  // Mejora por empleado, con varios órdenes iniciales. Cada mínimo pendiente pesa más que una preferencia.
-  const weight = 100000;
+  // Entre propuestas con igual cobertura se prioriza el menor exceso contractual.
   let best = null,
+    bestMissing = Infinity,
+    bestExtra = Infinity,
     bestCost = Infinity;
   function alter(emp, pattern, used, sign) {
     if (pattern)
@@ -220,9 +233,9 @@ function solve(w, previous=null, following=null, progress=() => {}) {
       for (const e of order) {
         const old = e.chosen;
         alter(e, old, used, -1);
-        const benefit = e.hits.map(opts => opts.map(js => js.reduce((n, j) => n + (used[j] < target[j].need ? weight : 0), 0)));
+        const benefit = e.hits.map(opts => opts.map(js => js.reduce((n, j) => n + Number(used[j] < target[j].need), 0)));
         function value(a) {
-          let score = -a.cost;
+          let score = 0;
           for (let d = 0; d < 7; d++)
             score += benefit[d][a.row[d]];
           return score
@@ -234,7 +247,7 @@ function solve(w, previous=null, following=null, progress=() => {}) {
         for (let i = 0; i < patterns.length; i++) {
           const a = patterns[(i + k) % patterns.length],
             v = value(a);
-          if (v > peak) {
+          if (v > peak || (v === peak && (a.extra < winner.extra || (a.extra === winner.extra && a.cost < winner.cost)))) {
             peak = v;
             winner = a
           }
@@ -248,15 +261,19 @@ function solve(w, previous=null, following=null, progress=() => {}) {
         break;
       order = shuffle([...order])
     }
-    const cost = used.reduce((n, u, j) => n + Math.max(0, target[j].need - u) * weight, 0) + avail.reduce((n, e) => n + e.chosen.cost, 0);
-    if (cost < bestCost) {
+    const missing = used.reduce((n, u, j) => n + Math.max(0, target[j].need - u), 0);
+    const extra = avail.reduce((n, e) => n + e.chosen.extra, 0);
+    const cost = avail.reduce((n, e) => n + e.chosen.cost, 0);
+    if (missing < bestMissing || (missing === bestMissing && (extra < bestExtra || (extra === bestExtra && cost < bestCost)))) {
+      bestMissing = missing;
+      bestExtra = extra;
       bestCost = cost;
       best = Object.fromEntries(avail.map(e => [e.p.id, e.chosen.row.map((i, d) => ({
         s: sh[i].id,
         lock: !!C.cell(w, e.p.id, d)?.lock
       }))]))
     }
-    if (cost === 0)
+    if (!missing && !extra && !cost)
       break
   }
   const audit = C.audit({

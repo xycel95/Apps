@@ -1,10 +1,51 @@
 'use strict';
-const roleNames = week => [...new Set(week.team.map(p => p.role))].sort((a, b) => a.localeCompare(b, 'es'));
-const roleSelect = (name, current, week) => sel(name, [['', 'Todo el equipo'], ...[...new Set([...roleNames(week), ...(current ? [current] : [])])].map(r => [r, r])], current);
+function roleSelect(name, current, roles, allowAll=false, attrs='') {
+  const choices = roles.map(role => [role, role]);
+  if (current && !roles.includes(current)) choices.push([current, current + ' (retirado)']);
+  if (allowAll) choices.unshift(['', 'Todo el equipo']);
+  return sel(name, choices, current, attrs);
+}
+function roleList(roles) {
+  return '<div class="tabpanel">' + roles.map(role => '<div class="spread line"><strong>' + E(role) + '</strong>' +
+    btn('Retirar', 'retire-role', 'trash', 'small', role, '', roles.length === 1) + '</div>').join('') + '</div>';
+}
+function rolesPage() {
+  return head('Tipos de puestos', 'Los puestos de este restaurante aparecen en los desplegables de equipo, cobertura y eventos.',
+    btn('Añadir puesto', 'new-role', 'plus', 'primary')) + '<section class="panel">' + roleList(st.roles) + '</section>';
+}
+function wizardRoles() {
+  modal('Tipos de puestos', 'Puestos disponibles al configurar tu equipo.', roleList(wizard.roles) + btn('Añadir puesto', 'new-role', 'plus', 'primary'));
+}
+handlers['wizard-roles'] = () => { captureWizard(); wizardRoles(); };
+async function changeRoles(change) {
+  if (st) { await mutate(state => { change(state.roles); }); return; }
+  change(wizard.roles);
+  render();
+  wizardRoles();
+}
+handlers['new-role'] = () => modal('Añadir puesto', '', field('Nombre del puesto', inp('name', '', 'text', 'required maxlength="160" autofocus placeholder="Ej. Jefe de turno"')), 'Guardar puesto', async form => {
+  await changeRoles(roles => C.addRole(roles, form.get('name')));
+});
+handlers['retire-role'] = role => {
+  const roles = st ? st.roles : wizard.roles;
+  if (!roles.includes(role) || roles.length < 2) return;
+  const assigned = !st && wizard.week.team.some(p => p.role === role);
+  const remaining = roles.filter(r => r !== role);
+  const body = assigned ? field('Puesto para las personas que lo tienen seleccionado', roleSelect('replacement', C.defaultTeamRole(remaining), remaining, false, 'required')) :
+    '<p>Se quitará de la lista para nuevas asignaciones. Los horarios que ya lo utilizan conservan el puesto.</p>';
+  modal('Retirar puesto', role, body, 'Retirar puesto', async form => {
+    await changeRoles(list => {
+      const index = list.indexOf(role);
+      if (index < 0 || list.length < 2) throw Error('Se necesita al menos un puesto disponible.');
+      list.splice(index, 1);
+      if (assigned) for (const p of wizard.week.team) if (p.role === role) p.role = form.get('replacement');
+    });
+  });
+};
 const scopeNote = () => '<p class="hint" style="margin-top:13px">La configuración pertenece a la semana del ' + E(C.fmt(w().key)) + '. Las semanas nuevas pueden heredarla.</p>';
 function teamPage() {
   const x = w();
-  return head('Equipo y reglas', 'Gestiona los contratos y combina condiciones para cada persona.', btn('Añadir empleado', 'editperson', 'plus', 'primary', '', '', x.closed)) + '<section class="panel"><div class="scroll"><table class="data"><thead><tr><th>Empleado</th><th>Puesto</th><th>Contrato semanal</th><th>Reglas</th><th></th></tr></thead><tbody>' + x.team.map(p => {
+  return head('Equipo y reglas', 'Gestiona los contratos y combina condiciones para cada persona.', btn('Reglas generales', 'personrules', 'layers') + btn('Añadir empleado', 'editperson', 'plus', 'primary', '', '', x.closed)) + '<section class="panel"><div class="scroll"><table class="data"><thead><tr><th>Empleado</th><th>Puesto</th><th>Contrato semanal</th><th>Reglas</th><th></th></tr></thead><tbody>' + x.team.map(p => {
     const r = x.rules.filter(r => r.person === p.id);
     return '<tr><td>' + person(p) + '</td><td>' + E(p.role) + '</td><td>' + C.hours(p.contract) + ' h</td><td>' + btn(r.length + ' ' + (r.length === 1 ? 'regla' : 'reglas'), 'personrules', 'layers', 'small', p.id) + '</td><td>' + btn('Editar', 'editperson', 'edit', 'small', p.id, '', x.closed) + '</td></tr>'
   }).join('') + '</tbody></table></div></section>' + scopeNote()
@@ -16,10 +57,10 @@ handlers.editperson = pid => {
   const p = week.team.find(p => p.id === pid) || {
     id: C.id(),
     name: '',
-    role: 'Equipo',
+    role: C.defaultTeamRole(st.roles),
     contract: 2400
   };
-  modal(pid ? 'Editar empleado' : 'Añadir empleado', C.span(week.key), field('Nombre', inp('name', p.name, 'text', 'required maxlength="160" autofocus')) + '<div class="fields">' + field('Puesto', inp('role', p.role, 'text', 'required maxlength="160" list="roles"') + '<datalist id="roles">' + roleNames(week).map(r => '<option value="' + E(r) + '">').join('') + '</datalist>') + field('Horas semanales de contrato', inp('contract', p.contract / 60, 'number', 'min="0" max="168" step="any" required')) + '</div>', 'Guardar empleado', async f => {
+  modal(pid ? 'Editar empleado' : 'Añadir empleado', C.span(week.key), field('Nombre', inp('name', p.name, 'text', 'required maxlength="160" autofocus')) + '<div class="fields">' + field('Puesto', roleSelect('role', p.role, st.roles, false, 'required')) + field('Horas semanales de contrato', inp('contract', p.contract / 60, 'number', 'min="0" max="168" step="any" required')) + '</div>', 'Guardar empleado', async f => {
     const data = {
       ...p,
       name: f.get('name').trim(),
@@ -47,42 +88,44 @@ handlers.delperson = pid => {
     })
   })
 };
-handlers.personrules = pid => {
-  const week = w(),
-    p = week.team.find(p => p.id === pid),
-    rules = week.rules.filter(r => r.person === pid);
-  const rows = rules.map(r => '<div class="spread line"><div><strong>' + E(C.ruleName(r, week)) + '</strong><small style="display:block">' + E(C.when(r)) + '</small></div><div class="row">' + badge(r.hard ? 'Obligatoria' : 'Preferencia', r.hard ? 'neutral' : 'amber') + (!week.closed ? ib('Editar regla', 'editrule', 'edit', pid, r.id) : '') + '</div></div>').join('');
-  modal('Reglas de ' + p.name, p.role + ' · ' + C.hours(p.contract) + ' h semanales', '<div>' + (rows || '<p class="sub">Aún no hay reglas para esta persona.</p>') + '</div>' + (!week.closed ? btn('Añadir regla', 'editrule', 'plus', 'primary', pid) : ''), '', null, {
-    wide: true
-  })
+handlers.personrules = (pid='') => {
+  const week = w(), person = week.team.find(p => p.id === pid);
+  const general = week.teamRules || [];
+  const rules = pid ? week.rules.filter(r => r.person === pid) : general;
+  const rows = list => list.map(r => '<div class="spread line"><div><strong>' + E(C.ruleName(r, week)) + '</strong><small style="display:block">' + E(C.when(r)) + '</small></div><div class="row">' + badge(r.hard ? 'Obligatoria' : 'Preferencia', r.hard ? 'neutral' : 'amber') + (!week.closed && (r.person || '') === pid ? ib('Editar regla', 'editrule', 'edit', pid, r.id) : '') + '</div></div>').join('');
+  const personal = '<div>' + (rows(rules) || '<p class="sub">' + (pid ? 'Aún no hay reglas personales.' : 'Aún no hay reglas generales.') + '</p>') + '</div>';
+  const inherited = pid && general.length ? '<details><summary>Reglas generales que también se aplican (' + general.length + ')</summary>' + rows(general) + '</details>' : '';
+  modal(pid ? 'Reglas de ' + person.name : 'Reglas generales', pid ? person.role + ' · ' + C.hours(person.contract) + ' h semanales' : 'Se aplican a cada persona de la plantilla, incluidas las nuevas incorporaciones.',
+    personal + (!week.closed ? btn('Añadir regla', 'editrule', 'plus', 'primary', pid) : '') + inherited, '', null, {wide:true});
 };
 handlers.editrule = (pid, rid) => {
   const week = w();
   if (week.closed)
     return;
   const p = week.team.find(p => p.id === pid);
-  const r = week.rules.find(r => r.id === rid) || {
+  const listKey = pid ? 'rules' : 'teamRules';
+  const r = (week[listKey] || []).find(r => r.id === rid) || {
     id: C.id(),
     person: pid,
-    type: 'fixed',
+    type: pid ? 'fixed' : 'offCount',
     shift: week.shifts.find(s => s.kind === 'work').id,
     hard: true,
     days: [0, 1, 2, 3, 4, 5, 6],
     from: '',
     to: '',
     n: 2,
-    op: 'eq'
+    op: pid ? 'eq' : 'min'
   };
   const scope = !r.from && !r.to ? 'always' : r.from === r.to ? 'date' : r.from === week.key && r.to === C.add(week.key, 6) ? 'week' : 'range';
   const body = field('Condición', sel('type', Object.entries(C.rnames), r.type)) + '<div id="rule-shift">' + field('Turno', sel('shift', week.shifts.map(s => [s.id, s.name]), r.shift)) + '</div><div id="rule-count" class="fields"><div id="rule-op">' + field('Cantidad', sel('op', [['eq', 'Exactamente'], ['min', 'Al menos'], ['max', 'Como máximo']], r.op)) + '</div>' + field('Número de días o turnos', inp('n', r.n ?? 2, 'number', 'min="0" max="7" step="1"')) + '</div><div class="fields">' + field('Prioridad', sel('hard', [['yes', 'Obligatoria'], ['no', 'Preferencia flexible']], r.hard ? 'yes' : 'no')) + field('Cuándo se aplica', sel('scope', [['always', 'Todas las semanas'], ['week', 'Solo esta semana'], ['date', 'Una fecha concreta'], ['range', 'Entre dos fechas']], scope)) + '</div><div id="rule-dates" class="fields"><div>' + field('Desde / fecha', inp('from', r.from || week.key, 'date')) + '</div><div id="rule-to">' + field('Hasta', inp('to', r.to || C.add(week.key, 6), 'date')) + '</div></div><div id="rule-days" class="gap6"><strong>Días de aplicación</strong><div class="daychecks">' + C.short.map((n, d) => '<label>' + inp('d' + d, '1', 'checkbox', (r.days.includes(d) ? 'checked ' : '') + 'aria-label="' + C.days[d] + '"') + '<span>' + n + '</span></label>').join('') + '</div></div><p class="note" id="rule-hint"></p><div id="rule-propagate">' + check('propagate', 'Actualizar también las semanas posteriores que ya estén abiertas', true) + '</div>';
-  modal(rid ? 'Editar regla' : 'Añadir regla', p.name, body, 'Guardar regla', async f => {
+  modal(rid ? 'Editar regla' : 'Añadir regla', pid ? p.name : 'Toda la plantilla', body, 'Guardar regla', async f => {
     const type = f.get('type'),
       scope = f.get('scope'),
       from = scope === 'always' ? '' : scope === 'week' ? week.key : f.get('from'),
       to = scope === 'always' ? '' : scope === 'date' ? from : scope === 'week' ? C.add(week.key, 6) : f.get('to');
     const data = {
       id: r.id,
-      person: pid,
+      ...(pid ? {person:pid} : {}),
       type,
       hard: f.get('hard') === 'yes',
       days: scope === 'date' ? [0, 1, 2, 3, 4, 5, 6] : C.days.map((_, d) => d).filter(d => f.has('d' + d)),
@@ -102,22 +145,23 @@ handlers.editrule = (pid, rid) => {
     await mutate(state => {
       for (const x of state.weeks) {
         const current = x.key === week.key;
-        if (!current && (!f.has('propagate') || scope === 'week' || x.key < week.key || x.closed || !x.team.some(person => person.id === pid)))
+        if (!current && (!f.has('propagate') || scope === 'week' || x.key < week.key || x.closed || (pid && !x.team.some(person => person.id === pid))))
           continue;
         if (current && x.closed)
           throw Error('Esta semana está cerrada.');
-        const index = x.rules.findIndex(q => q.id === data.id);
+        const list = x[listKey] || (x[listKey] = []);
+        const index = list.findIndex(q => q.id === data.id);
         if (!current && data.to && data.to < x.key) {
           if (index >= 0)
-            x.rules.splice(index, 1);
+            list.splice(index, 1);
           continue
         }
         if (data.shift && !x.shifts.some(s => s.id === data.shift))
           throw Error('El turno no existe en la semana del ' + C.fmt(x.key) + '. Puedes guardarlo solo en esta semana desmarcando la actualización de las posteriores.');
         if (index >= 0)
-          x.rules[index] = C.copy(data);
+          list[index] = C.copy(data);
         else
-          x.rules.push(C.copy(data))
+          list.push(C.copy(data))
       }
     });
     handlers.personrules(pid);
@@ -149,7 +193,7 @@ handlers.editrule = (pid, rid) => {
         $('#rule-dates').style.display = ['date', 'range'].includes(sc) ? '' : 'none';
         $('#rule-to').style.display = sc === 'range' ? '' : 'none';
         $('#rule-days').style.display = sc === 'date' ? 'none' : '';
-        $('#rule-propagate').style.display = sc !== 'week' && st.weeks.some(x => x.key > week.key && !x.closed && x.team.some(q => q.id === pid)) ? '' : 'none';
+        $('#rule-propagate').style.display = sc !== 'week' && st.weeks.some(x => x.key > week.key && !x.closed && (!pid || x.team.some(q => q.id === pid))) ? '' : 'none';
         form.elements.from.required = ['date', 'range'].includes(sc);
         form.elements.to.required = sc === 'range';
         form.elements.n.required = C.counts.includes(t);
@@ -162,13 +206,14 @@ handlers.editrule = (pid, rid) => {
   })
 };
 handlers.delrule = (pid, rid) => {
+  const listKey = pid ? 'rules' : 'teamRules';
   const current = w(),
-    also = st.weeks.some(x => x.key > current.key && !x.closed && x.rules.some(r => r.id === rid));
-  modal('Eliminar regla', C.ruleName(current.rules.find(r => r.id === rid), current), '<p>La regla se quitará de la configuración de esta semana.</p>' + (also ? check('later', 'Quitar también esta regla de las semanas posteriores abiertas', true) : ''), 'Eliminar regla', async f => {
+    also = st.weeks.some(x => x.key > current.key && !x.closed && x[listKey]?.some(r => r.id === rid));
+  modal('Eliminar regla', C.ruleName(current[listKey].find(r => r.id === rid), current), '<p>La regla se quitará de la configuración de esta semana.</p>' + (also ? check('later', 'Quitar también esta regla de las semanas posteriores abiertas', true) : ''), 'Eliminar regla', async f => {
     await mutate(s => {
       for (const x of s.weeks)
         if (!x.closed && (x.key === current.key || f.has('later') && x.key > current.key))
-          x.rules = x.rules.filter(r => r.id !== rid)
+          x[listKey] = (x[listKey] || []).filter(r => r.id !== rid)
     });
     handlers.personrules(pid);
     return false
@@ -264,7 +309,7 @@ handlers.editshift = sid => {
 handlers.delshift = sid => {
   const week = w(),
     s = week.shifts.find(s => s.id === sid);
-  if (week.rules.some(r => r.shift === sid) || week.needs.some(n => n.shift === sid) || Object.values(week.plan).some(row => row.some(c => c?.s === sid)))
+  if ([...week.rules, ...(week.teamRules || [])].some(r => r.shift === sid) || week.needs.some(n => n.shift === sid) || Object.values(week.plan).some(row => row.some(c => c?.s === sid)))
     return message('El turno está en uso', 'Cambia antes las casillas, reglas o mínimos que utilizan «' + s.name + '» en esta semana.');
   modal('Eliminar ' + s.name, '', '<p>Se quitará de los tipos de turno de esta semana.</p>', 'Eliminar turno', () => edit(x => {
     x.shifts = x.shifts.filter(s => s.id !== sid)
@@ -274,11 +319,11 @@ function coveragePage() {
   const week = w(),
     sm = C.shiftMap(week);
   const rows = week.needs.map(n => '<tr><td><strong>' + E(sm[n.shift].name) + '</strong></td><td>' + E(n.role || 'Todo el equipo') + '</td>' + n.counts.map(c => '<td>' + c + '</td>').join('') + '<td>' + (!week.closed ? ib('Editar mínimo', 'editneed', 'edit', n.id) : '') + '</td></tr>').join('');
-  return head('Cobertura', 'Indica cuántas personas necesita el restaurante en cada turno.', btn('Añadir mínimo', 'editneed', 'plus', 'primary', '', '', week.closed)) + '<section class="panel"><div class="panelhead"><h2>Personal mínimo por turno</h2></div>' + (rows ? '<div class="scroll"><table class="data"><tr><th>Turno</th><th>Puesto</th>' + C.short.map((d, i) => '<th title="' + C.days[i] + '">' + d + '</th>').join('') + '<th></th></tr>' + rows + '</table></div>' : empty('layers', 'Define la cobertura habitual', 'Puedes fijar un mínimo para todo el equipo y otros por puesto.')) + '</section><p class="hint" style="margin:10px 0 18px">Los mínimos por puesto cuentan dentro del total del turno. Los eventos añaden un objetivo de presencia por franja horaria.</p><section class="box spread"><div class="gap6"><h2>Descanso y contrato</h2><p class="sub">' + C.hours(week.rest) + ' h mínimas entre jornadas · ' + (week.allowOver ? 'El generador puede superar el contrato' : 'El generador respeta el máximo contratado') + '</p></div>' + btn('Configurar', 'limits', 'filter', '', '', '', week.closed) + '</section>' + scopeNote()
+  return head('Cobertura', 'Indica cuántas personas necesita el restaurante en cada turno.', btn('Añadir mínimo', 'editneed', 'plus', 'primary', '', '', week.closed)) + '<section class="panel"><div class="panelhead"><h2>Personal mínimo por turno</h2></div>' + (rows ? '<div class="scroll"><table class="data"><tr><th>Turno</th><th>Puesto</th>' + C.short.map((d, i) => '<th title="' + C.days[i] + '">' + d + '</th>').join('') + '<th></th></tr>' + rows + '</table></div>' : empty('layers', 'Define la cobertura habitual', 'Puedes fijar un mínimo para todo el equipo y otros por puesto.')) + '</section><p class="hint" style="margin:10px 0 18px">Los mínimos por puesto cuentan dentro del total del turno. Los eventos añaden un objetivo de presencia por franja horaria.</p><section class="box spread"><div class="gap6"><h2>Descanso y contrato</h2><p class="sub">' + C.hours(week.rest) + ' h mínimas entre jornadas · ' + (week.allowOver ? 'Horas extra solo como último recurso' : 'Contrato como máximo') + '</p></div>' + btn('Configurar', 'limits', 'filter', '', '', '', week.closed) + '</section>' + scopeNote()
 }
 handlers.limits = () => {
   const week = w();
-  modal('Descanso y contrato', 'Ajustes del generador para esta semana.', field('Descanso mínimo entre jornadas (horas)', inp('rest', week.rest / 60, 'number', 'min="0" max="24" step="any" required')) + check('over', 'Permitir que la propuesta supere las horas de contrato', week.allowOver), 'Guardar ajustes', f => edit(x => {
+  modal('Descanso y contrato', 'Ajustes del generador para esta semana.', field('Descanso mínimo entre jornadas (horas)', inp('rest', week.rest / 60, 'number', 'min="0" max="24" step="any" required')) + check('over', 'Permitir horas extra si faltan personas para cubrir los mínimos o lo exige una regla obligatoria o una casilla bloqueada', week.allowOver), 'Guardar ajustes', f => edit(x => {
     x.rest = Math.round(60 * Number(f.get('rest')));
     x.allowOver = f.has('over')
   }))
@@ -293,7 +338,7 @@ handlers.editneed = nid => {
     role: '',
     counts: Array(7).fill(1)
   };
-  modal(nid ? 'Editar mínimo' : 'Añadir mínimo', 'Número de personas que deben cubrir el turno cada día.', '<div class="fields">' + field('Turno', sel('shift', week.shifts.filter(s => s.kind === 'work').map(s => [s.id, s.name]), n.shift)) + field('Puesto', roleSelect('role', n.role, week)) + '</div><div class="fields three">' + C.days.map((day, d) => field(day, inp('d' + d, n.counts[d], 'number', 'min="0" max="9999" step="1" required'))).join('') + '</div>', 'Guardar mínimo', f => edit(x => {
+  modal(nid ? 'Editar mínimo' : 'Añadir mínimo', 'Número de personas que deben cubrir el turno cada día.', '<div class="fields">' + field('Turno', sel('shift', week.shifts.filter(s => s.kind === 'work').map(s => [s.id, s.name]), n.shift)) + field('Puesto', roleSelect('role', n.role, st.roles, true)) + '</div><div class="fields three">' + C.days.map((day, d) => field(day, inp('d' + d, n.counts[d], 'number', 'min="0" max="9999" step="1" required'))).join('') + '</div>', 'Guardar mínimo', f => edit(x => {
     const obj = {
       id: n.id,
       shift: f.get('shift'),
@@ -360,7 +405,7 @@ function eventForm(eid='', template=null) {
     pct: 25,
     target: Math.ceil(base * 1.25)
   };
-  const body = field('Nombre del evento', inp('name', e.name, 'text', 'required maxlength="160" placeholder="Ej. Partido en el barrio"')) + '<div class="fields three">' + field('Fecha', inp('date', e.date, 'date', 'required min="' + week.key + '" max="' + C.add(week.key, 6) + '"')) + field('Desde', inp('start', e.start, 'time', 'required')) + field('Hasta', inp('end', e.end, 'time', 'required')) + '</div>' + field('Puesto que necesita refuerzo', roleSelect('role', e.role, week)) + '<div class="fields">' + field('Personal habitual en esa franja', inp('base', e.base, 'number', 'min="0" max="9999" step="1" required')) + field('Variación prevista de ventas (%)', inp('pct', e.pct, 'number', 'min="-100" max="1000" required step="any"')) + '</div><div class="note" id="event-estimate"></div>' + field('Mínimo de personas durante el evento', inp('target', e.target, 'number', 'min="0" max="9999" step="1" required') + '<small>Puedes ajustar la sugerencia. Se comprueba la presencia efectiva en toda la franja y se mantienen los mínimos por turno.</small>');
+  const body = field('Nombre del evento', inp('name', e.name, 'text', 'required maxlength="160" placeholder="Ej. Partido en el barrio"')) + '<div class="fields three">' + field('Fecha', inp('date', e.date, 'date', 'required min="' + week.key + '" max="' + C.add(week.key, 6) + '"')) + field('Desde', inp('start', e.start, 'time', 'required')) + field('Hasta', inp('end', e.end, 'time', 'required')) + '</div>' + field('Puesto que necesita refuerzo', roleSelect('role', e.role, st.roles, true)) + '<div class="fields">' + field('Personal habitual en esa franja', inp('base', e.base, 'number', 'min="0" max="9999" step="1" required')) + field('Variación prevista de ventas (%)', inp('pct', e.pct, 'number', 'min="-100" max="1000" required step="any"')) + '</div><div class="note" id="event-estimate"></div>' + field('Mínimo de personas durante el evento', inp('target', e.target, 'number', 'min="0" max="9999" step="1" required') + '<small>Puedes ajustar la sugerencia. Se comprueba la presencia efectiva en toda la franja y se mantienen los mínimos por turno.</small>');
   modal(found ? 'Editar evento' : 'Añadir evento', C.span(week.key), body, 'Guardar evento', async f => {
     const obj = {
       id: e.id,

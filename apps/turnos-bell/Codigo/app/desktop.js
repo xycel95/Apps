@@ -56,7 +56,18 @@ const UpdateUI = (() => {
       saved=JSON.parse(raw);
     } catch { return; }
     if (!st && saved.demo) { st=C.validate(saved.demo);demo=true; }
-    if (!st && saved.wizard) wizard=saved.wizard;
+    if (!st && saved.wizard) {
+      wizard=saved.wizard;
+      // Antes de 1.2 el puesto podía estar escrito en el formulario y aún sin confirmar.
+      if (wizard.week && !wizard.roles) {
+        wizard.roles=C.rolesFromWeeks([wizard.week]);
+        wizard.week.team.forEach((person, i) => {
+          const field='r'+i, name=saved.fields?.[field];
+          if (typeof name==='string' && name.trim() && name.length<=160)
+            saved.fields[field]=C.addRole(wizard.roles,name,true);
+        });
+      }
+    }
     if (nav.some(([key])=>key===saved.view)) view=saved.view;
     render();
     const form=document.querySelector('#setup1,#setup2');

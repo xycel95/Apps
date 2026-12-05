@@ -116,6 +116,7 @@ check('máximo contractual, descanso entre semanas y día fijo', () => {
   assert.ok(solve(w, prev).errors);
   w.rules = [];
   w.team[0].contract = 0;
+  w.allowOver = false;
   C.setCell(w, 'ana', 1, 'open', true);
   assert.ok(solve(w, prev).errors);
   w.allowOver = true;
@@ -249,4 +250,63 @@ check('domingo previo fuera del ámbito de una regla de lunes a viernes', () => 
     shift: 'open'
   })];
   assert.ok(solve(w, prev).plan)
+});
+check('recuperar puestos de plantillas, mínimos y eventos de copias anteriores', () => {
+  const w = blank(), state = wrap(w);
+  w.needs.push({id:'c', shift:'open', role:'Caja', counts:[1,0,0,0,0,0,0]});
+  w.events.push({id:'f', name:'Fiesta', date:w.key, start:'10:00', end:'12:00', role:'Sala', base:1, pct:0, target:1});
+  delete w.teamRules;
+  const snapshot = JSON.stringify(w);
+  C.validate(state);
+  assert.deepEqual([...state.roles], ['Equipo','Cocina','Caja','Sala']);
+  assert.equal(JSON.stringify(w), snapshot);
+  C.addRole(state.roles, '  Jefe   de turno  ');
+  assert.equal(C.addRole(state.roles, 'JEFE DE TURNO', true), 'Jefe de turno');
+  assert.throws(() => C.addRole(state.roles, 'jefe de turno'));
+  state.roles = ['Jefe de turno'];
+  assert.deepEqual([...C.validate(state).roles], ['Jefe de turno']);
+});
+check('regla general acumulable, incorporaciones y choque con una regla personal', () => {
+  const w = blank();
+  w.teamRules = [{id:'libres', type:'offCount', op:'eq', n:2, days:all, hard:true, from:'', to:''}];
+  w.rules = [rule('ana', 'fixed', {shift:'open', days:[0]})];
+  w.team.push(p('nuevo', 'Incorporación'));
+  const res = solve(w);
+  assert.ok(res.plan);
+  for (const worker of w.team) assert.equal(res.plan[worker.id].filter(c => c.s==='off').length, 2);
+  assert.equal(res.plan.ana[0].s, 'open');
+  w.teamRules.push({id:'festivo', type:'fixed', shift:'off', days:all, hard:true, from:w.key, to:w.key});
+  assert.match(solve(w).errors.join(' '), /Ana · Lunes.*Regla general/);
+  assert.deepEqual(Array.from(C.nextWeek(w, C.add(w.key,7)).teamRules, r => r.id), ['libres']);
+  assert.ok(C.audit(w).issues.some(i => i.text.includes('Regla general')));
+});
+check('el generador agota las horas disponibles antes de proponer extras', () => {
+  const w = C.blankWeek('2026-12-07', [p('a','Ana',0),p('b','Berta',480)]);
+  assert.equal(w.allowOver, true);
+  w.needs = [{id:'n', shift:'open', role:'', counts:[1,0,0,0,0,0,0]}];
+  w.rules = [rule('a','fixed',{days:[0],shift:'open',hard:false})];
+  let res=solve(w);
+  assert.equal(res.audit.extra,0);
+  assert.equal(res.plan.b[0].s,'open');
+  w.needs[0].counts[0]=2;
+  res=solve(w);
+  assert.equal(res.audit.extra,480);
+  assert.equal(res.audit.gaps.length,0);
+  assert.equal(res.plan.a[0].s,'open');
+  assert.ok(res.audit.issues.some(i => i.text.includes('8 h extra')));
+  w.allowOver=false;
+  res=solve(w);
+  assert.equal(res.audit.extra,0);
+  assert.equal(res.audit.gaps[0].missing,1);
+});
+check('puede quedar por debajo y minimiza el exceso al cubrir un refuerzo', () => {
+  const w=C.blankWeek('2026-12-07',[p('a','Ana',420),p('b','Berta',0)]);
+  const normal=solve(w);
+  assert.equal(normal.audit.extra,0);
+  assert.equal(normal.audit.under,420);
+  w.events.push({id:'refuerzo',name:'Refuerzo',date:w.key,start:'08:00',end:'09:00',role:'',base:0,pct:0,target:1});
+  const res=solve(w);
+  assert.equal(res.audit.gaps.length,0);
+  assert.equal(res.audit.extra,60);
+  assert.equal(res.plan.a[0].s,'open');
 });

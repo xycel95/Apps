@@ -2,11 +2,17 @@
 
 ## Preparar el primer cuadrante
 
-1. Descarga el ZIP, extrae su contenido y abre **TurnosBell.exe**. Puedes explorar «Probar con un ejemplo» antes de introducir tu equipo.
-2. Escribe el nombre del restaurante, cuántas personas trabajan allí y la semana de partida. En el siguiente paso introduce sus nombres, puestos y horas de contrato.
+1. Descarga y abre **TurnosBell.exe**. Puedes explorar «Probar con un ejemplo» antes de introducir tu equipo.
+2. Escribe el nombre del restaurante, cuántas personas trabajan allí y la semana de partida. En el siguiente paso abre **Gestionar puestos** para añadir los que necesites. Después indica el nombre y el contrato de cada persona y elige su puesto en el desplegable.
 3. En «Tipos de turno» ajusta las horas de apertura, intermedio y cierre. Puedes crear turnos partidos y turnos que terminan al día siguiente. Libre y Vacaciones se registran sin franja de trabajo.
 
-## Combinar reglas personales
+## Tipos de puestos
+
+El menú **Tipos de puestos** mantiene la lista del restaurante. Empiezas con Gerencia y Equipo. Puedes añadir, por ejemplo, Caja o Cocina y usarlos también en Cobertura y Eventos. Al retirar un puesto, los cuadrantes ya guardados conservan sus asignaciones. Si actualizas de una versión anterior, se recuperan los nombres que ya utilizabas.
+
+## Reglas generales y personales
+
+En **Equipo y reglas → Reglas generales** puedes poner una condición para cada miembro de la plantilla, por ejemplo, un mínimo de dos días libres. También se aplica a personas que añadas después. Las reglas personales se suman a las generales. Si dos condiciones obligatorias chocan, la propuesta identifica a quién afectan para que puedas corregirlas.
 
 En **Equipo y reglas**, abre las reglas de una persona y pulsa «Añadir regla» por cada condición. Para alguien que solo hace apertura, trabaja siempre los lunes y martes y libra dos días, añade estas tres reglas.
 
@@ -24,15 +30,15 @@ En **Cobertura** indica el mínimo de personas por turno y día. Si procede, añ
 
 ## Generar, revisar y guardar
 
-Pulsa **Generar horario**, revisa la propuesta y pulsa **Aplicar propuesta**. Los candados protegen las casillas que fijes manualmente. El resumen de horas permite revisar el contrato de cada persona. Si las condiciones son incompatibles o falta cobertura, revisa el aviso antes de cerrar la semana.
+Pulsa **Generar horario**, revisa la propuesta y pulsa **Aplicar propuesta**. Los candados protegen las casillas que fijes manualmente. El generador busca primero una propuesta dentro de los contratos. Si falta cobertura o un bloqueo o una regla obligatoria exige más horas, puede proponer extras. Verás el total de horas extra y quién queda por encima o por debajo antes de aplicar el horario. En **Cobertura → Descanso y contrato** puedes dejar el contrato como tope estricto y probar las extras de forma puntual cuando falte personal. Si las condiciones son incompatibles o falta cobertura, revisa el aviso antes de cerrar la semana.
 
-Usa **Nueva semana** para partir de otra existente. Puedes copiar sus asignaciones o empezar con el cuadrante en blanco. Los cambios se guardan al trabajar. El **Histórico** reúne las semanas por año y mes. Para proteger una semana, abre «Borrador» y pulsa «Cerrar semana».
+Usa **Nueva semana** para partir de otra existente. Puedes copiar sus asignaciones o empezar con el cuadrante en blanco. Los cambios se guardan al trabajar. El **Histórico** reúne las semanas por año y mes. Pulsa **Guardar como definitivo** en la parte superior del cuadrante y confirma. Si eliges **Seguir en borrador**, podrás continuar editándolo. Un horario definitivo queda marcado en la pantalla, el histórico y las exportaciones. Usa **Reabrir horario** para volver a editarlo.
 
 ## Excel, corcho y cambio de ordenador
 
 - Desde **Exportar** puedes guardar el cuadrante semanal o mensual como `.xlsx`.
 - Desde **Archivos → Importar Excel**, elige una hoja con un empleado por fila. Asocia las columnas a los días y revisa las equivalencias de empleados y turnos antes de confirmar.
-- Desde el icono de impresora, elige **Un día concreto**, la semana o una persona. Puedes imprimir, guardar un PDF con el diálogo de impresión o generar una imagen PNG para el corcho.
+- Desde el icono de impresora, elige **Un día concreto**, la semana o una persona. Puedes imprimir, guardar un PDF con el diálogo de impresión o generar una imagen PNG para el corcho. Los tres formatos de horario llevan la campana de Taco Bell, el nombre del restaurante y la indicación Borrador o Definitivo.
 - Para cambiar de ordenador, usa **Archivos → Guardar copia** y lleva el `.json` al otro equipo. Abre Turnos Bell, elige **Restaurar una copia** y revisa el contenido antes de confirmar. La copia incluye las semanas, las reglas, el equipo y los eventos.
 
 ## Tema y actualizaciones

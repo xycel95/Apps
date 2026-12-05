@@ -20,7 +20,13 @@ def bundle():
     html=html.replace('/* style.css */',(app/'style.css').read_text(encoding='utf-8'))
     import base64
     logo=(app/'bell.svg').read_bytes()
-    return html.replace('@VERSION@','.'.join(map(str,version_parts()))).replace('@BELL@','data:image/svg+xml;base64,'+base64.b64encode(logo).decode())
+    report_logo = (b'<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">'
+                   b'<rect width="48" height="48" rx="9" fill="#6c3196"/>'
+                   + logo.replace(b'<svg ', b'<svg x="6" y="6" width="36" height="36" ', 1) + b'</svg>')
+    def image_uri(svg):
+        return 'data:image/svg+xml;base64,' + base64.b64encode(svg).decode('ascii')
+    return (html.replace('@VERSION@','.'.join(map(str,version_parts())))
+            .replace('@BELL@',image_uri(logo)).replace('@EXPORT_BELL@',image_uri(report_logo)))
 def main():
     out=Path(sys.argv[1]).resolve();out.parent.mkdir(parents=True,exist_ok=True)
     lib=c.CDLL('libLLVM-19.so')

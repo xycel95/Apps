@@ -1455,6 +1455,17 @@ details summary {
     display:block
   }
 
+  #paper .paper-header {
+    display: flex;
+    align-items: center;
+    gap: 4mm;
+    break-inside: avoid;
+    break-after: avoid;
+    overflow-wrap: anywhere;
+  }
+  #paper .paper-header img { width: 14mm; height: 14mm; flex: none; }
+  #paper .paper-header p { font-size: 11pt; font-weight: 600; }
+
   #paper h1 {
     font-size: 19pt;
     letter-spacing:-.025em

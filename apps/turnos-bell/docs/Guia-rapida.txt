@@ -1,24 +1,24 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.1.0 para Windows de 64 bits
+Versión 1.2.0 para Windows de 64 bits
 
 PRIMERA VEZ
-Extrae el ZIP y abre TurnosBell.exe. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
+Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
 
-Pulsa «Probar con un ejemplo» para explorar un cuadrante ficticio. «Salir del ejemplo» te devuelve al inicio. Para empezar con tu equipo, indica el restaurante, el número de empleados y la primera semana. Revisa nombres, puestos, contratos y tipos de turno antes de abrir el cuadrante.
+Pulsa «Probar con un ejemplo» para explorar un cuadrante ficticio. «Salir del ejemplo» te devuelve al inicio. Para empezar con tu equipo, indica el restaurante, el número de empleados y la primera semana. Pulsa «Gestionar puestos» para añadir tus tipos de puestos. Elige uno en el desplegable de cada trabajador y revisa sus horas de contrato. Después podrás gestionar la lista desde «Tipos de puestos».
 
 PREPARAR Y GENERAR LA SEMANA
-1. En «Equipo y reglas», pulsa el botón de reglas de una persona. Puedes añadir varias. Para Ana, combina «Solo este turno al trabajar» con Apertura, «Turno fijo» con Apertura los lunes y martes, y «Días libres» con Exactamente 2. Usa una fecha o un intervalo para vacaciones o cambios puntuales.
-2. En «Cobertura», introduce el mínimo de personas por turno y día. Si necesitas personal de cocina o caja, añade también mínimos por puesto. Revisa aquí el descanso entre jornadas y si el generador puede superar los contratos.
+1. En «Equipo y reglas → Reglas generales» puedes añadir reglas para toda la plantilla, incluidas las futuras incorporaciones. Para añadir condiciones personales, pulsa el botón de reglas de esa persona. Puedes añadir varias. Para Ana, combina «Solo este turno al trabajar» con Apertura, «Turno fijo» con Apertura los lunes y martes, y «Días libres» con Exactamente 2. Usa una fecha o un intervalo para vacaciones o cambios puntuales.
+2. En «Cobertura», introduce el mínimo de personas por turno y día. Si necesitas personal de cocina o caja, añade también mínimos por puesto. El generador intenta cubrir los turnos dentro del contrato antes de proponer extras. La propuesta detalla el saldo de cada persona. Aquí puedes imponer un máximo estricto.
 3. En «Eventos», indica fecha, horario y previsión. Confirma el mínimo de personas que deben estar presentes durante toda la franja. Los mínimos habituales por turno también se aplican.
 4. En «Cuadrante», pulsa una casilla para asignar un turno. El candado protege esa asignación. Pulsa «Generar horario», revisa la propuesta y sus avisos y elige «Aplicar propuesta». Si las reglas obligatorias chocan, la aplicación mostrará qué empleado necesita revisión.
-5. Cada cambio se guarda en el ordenador. Para dar la semana por definitiva, pulsa «Borrador» y «Cerrar semana». Puedes reabrirla desde «Cerrada».
+5. Cada cambio se guarda en el ordenador. Para dar la semana por definitiva, pulsa «Guardar como definitivo» y confirma. También puedes elegir «Seguir en borrador». Un horario definitivo se puede editar de nuevo desde «Reabrir horario».
 
 HISTÓRICO Y NUEVA SEMANA
 «Nueva semana» permite elegir la semana de partida y copiar también sus asignaciones si lo deseas. El histórico agrupa los cuadrantes por el año y el mes de su lunes. Las semanas anteriores conservan sus propios contratos y horarios.
 
 EXCEL, IMPRESIÓN Y COPIAS
 • «Exportar» permite crear un Excel semanal o mensual. El libro incluye las horas y la leyenda de turnos.
-• Para el corcho, pulsa el icono de impresora, elige «Un día concreto» y selecciona la fecha. Puedes imprimir o seleccionar «Guardar como PDF». También puedes guardar una imagen PNG.
+• Para el corcho, pulsa el icono de impresora, elige «Un día concreto» y selecciona la fecha. Puedes imprimir o seleccionar «Guardar como PDF». También puedes guardar una imagen PNG. El PDF y el PNG incluyen el logo de Taco Bell, el nombre del restaurante y el estado Borrador o Definitivo.
 • «Archivos → Importar Excel» admite libros .xlsx con una fila por empleado y una columna por día. Elige la hoja y la semana de destino, asocia las columnas y revisa los nombres de los empleados y de los turnos antes de confirmar.
 • Para cambiar de ordenador, elige «Archivos → Guardar copia». Lleva el archivo .json y el ejecutable al otro equipo y pulsa «Restaurar una copia» en la pantalla inicial. La restauración te mostrará qué datos va a cargar antes de sustituir los actuales.
 

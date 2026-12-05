@@ -156,15 +156,17 @@ function printModel(week, scope, d, pid) {
     heads,
     rows,
     scope,
-    caption: week.closed ? 'Semana cerrada' : 'Borrador'
+    caption: C.scheduleStatus(week)
   }
 }
-function sendPrint(model) {
-  $('#paper').innerHTML = '<p>' + E(model.store) + ' · ' + E(model.caption) + '</p><h1>' + E(model.title) + '</h1><table><thead><tr>' + model.heads.map(h => '<th>' + E(h) + '</th>').join('') + '</tr></thead><tbody>' + model.rows.map(row => '<tr>' + row.map(c => '<td style="' + (c.color ? 'background:' + shade(c.color) : '') + '">' + E(c.t) + (c.sub ? '<small>' + E(c.sub) + '</small>' : '') + '</td>').join('') + '</tr>').join('') + '</tbody></table><p>⁺¹ indica que la salida es al día siguiente.</p>';
+const reportLogo = '@EXPORT_BELL@';
+async function sendPrint(model) {
+  $('#paper').innerHTML = '<header class="paper-header"><img src="' + reportLogo + '" alt="Taco Bell"><div><p>' + E(model.store) + ' · ' + E(model.caption) + '</p><h1>' + E(model.title) + '</h1></div></header><table><thead><tr>' + model.heads.map(h => '<th>' + E(h) + '</th>').join('') + '</tr></thead><tbody>' + model.rows.map(row => '<tr>' + row.map(c => '<td style="' + (c.color ? 'background:' + shade(c.color) : '') + '">' + E(c.t) + (c.sub ? '<small>' + E(c.sub) + '</small>' : '') + '</td>').join('') + '</tr>').join('') + '</tbody></table><p>⁺¹ indica que la salida es al día siguiente.</p>';
+  await $('#paper .paper-header img').decode();
   closeModal();
   window.print()
 }
-function imageReport(model, name) {
+async function imageReport(model, name) {
   const widths = model.scope === 'week' ? [180, 131, 131, 131, 131, 131, 131, 131, 75] : model.scope === 'day' ? [260, 210, 210, 350, 125] : [240, 240, 350, 120];
   const canvas = document.createElement('canvas'),
     ctx = canvas.getContext('2d');
@@ -196,8 +198,11 @@ function imageReport(model, name) {
     subs: wrap(c.sub, widths[i] - 16, '12px Arial')
   })));
   const heights = cells.map(row => Math.max(46, ...row.map(c => c.lines.length * 18 + c.subs.length * 15 + 14)));
-  const width = widths.reduce((a, b) => a + b, 0) + 48,
-    height = 157 + heights.reduce((a, b) => a + b, 0);
+  const width = widths.reduce((a, b) => a + b, 0) + 48;
+  const storeLines = wrap(model.store + ' · ' + model.caption, width - 122, 'bold 16px Arial');
+  const titleLines = wrap(model.title, width - 122, 'bold 24px Arial');
+  const headerHeight = Math.max(86, 28 + 20 * storeLines.length + 29 * titleLines.length);
+  const height = headerHeight + 71 + heights.reduce((a, b) => a + b, 0);
   const factor = Math.min(2, Math.floor(16000 / Math.max(width, height)));
   if (factor < 1)
     throw Error('El cuadrante es demasiado alto para una sola imagen. Exporta un día, un empleado o utiliza el PDF.');
@@ -207,14 +212,18 @@ function imageReport(model, name) {
   ctx.fillStyle = '#fff';
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = '#43244f';
-  ctx.fillRect(0, 0, width, 86);
+  ctx.fillRect(0, 0, width, headerHeight);
+  const logo = new Image();
+  logo.src = reportLogo;
+  await logo.decode();
+  ctx.drawImage(logo, 24, (headerHeight - 52) / 2, 52, 52);
   ctx.fillStyle = '#ead8f1';
-  ctx.font = '13px Arial';
-  ctx.fillText(model.store + ' · ' + model.caption, 24, 28);
+  ctx.font = 'bold 16px Arial';
+  storeLines.forEach((line, i) => ctx.fillText(line, 92, 26 + 20 * i));
   ctx.fillStyle = 'white';
   ctx.font = 'bold 24px Arial';
-  ctx.fillText(model.title, 24, 62, width - 48);
-  let y = 96,
+  titleLines.forEach((line, i) => ctx.fillText(line, 92, 35 + 20 * storeLines.length + 29 * i));
+  let y = headerHeight + 10,
     x = 24;
   model.heads.forEach((s, i) => {
     ctx.fillStyle = '#f0ebf3';
@@ -265,7 +274,7 @@ function reportDialog(mode) {
       await imageReport(m, 'Cuadrante_' + week.key + '_' + (m.scope === 'week' ? 'semana' : m.scope === 'day' ? C.days[Number(f.get('day'))] : 'individual') + '.png');
       toast('Imagen preparada')
     } else
-      sendPrint(m)
+      await sendPrint(m)
   }, {
     setup(form) {
       const update = () => {
@@ -464,6 +473,7 @@ function importReview(rows, key, cat, fallback) {
     view = 'grid';
     await mutate(state => {
       let week = state.weeks.find(x => x.key === key);
+      if (week?.closed) throw Error('Reabre el horario definitivo antes de importar sobre esa semana.');
       if (!week) {
         week = C.copy(preview);
         state.weeks.push(week)
@@ -492,13 +502,13 @@ function importReview(rows, key, cat, fallback) {
           p = {
             id: C.id(),
             name: r.name,
-            role: r.role || 'Equipo',
+            role: r.role ? C.addRole(state.roles, r.role, true) : C.defaultTeamRole(state.roles),
             contract: r.contract ?? fallback
           };
           week.team.push(p)
         } else if (f.has('contracts')) {
           if (r.role)
-            p.role = r.role;
+            p.role = C.addRole(state.roles, r.role, true);
           if (r.contract !== null)
             p.contract = r.contract
         }
