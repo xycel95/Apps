@@ -48,6 +48,12 @@ Este es el catálogo de programas de XYCEL. Elige una aplicación para conocerla
 
    Consulta la versión, los requisitos y las limitaciones de compatibilidad en **Descargar**.
 
+7. **[Turnos Bell](https://github.com/xycel95/Apps/tree/turnos-bell/apps/turnos-bell)**
+
+   Planificador de horarios para restaurantes en Windows. Genera cuadrantes con reglas por empleado, controla las horas de contrato y organiza los refuerzos para eventos. Incluye exportación a Excel, modo oscuro y actualización desde la aplicación.
+
+   [Descripción del programa](https://github.com/xycel95/Apps/blob/turnos-bell/apps/turnos-bell/DESCRIPCION.md) · [Cómo funciona y guía](https://github.com/xycel95/Apps/blob/turnos-bell/apps/turnos-bell/docs/README.md) · [Descargar](https://github.com/xycel95/Apps/blob/turnos-bell/apps/turnos-bell/descargas/README.md) · [Notas de parche](https://github.com/xycel95/Apps/blob/turnos-bell/apps/turnos-bell/notas-de-parche/README.md)
+
 ## La misma estructura para todos los programas
 
 Cada aplicación tendrá estos cuatro apartados, siempre en este orden:

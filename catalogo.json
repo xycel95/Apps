@@ -49,6 +49,14 @@
       "path": "apps/correo-diario",
       "manifest_url": "https://raw.githubusercontent.com/xycel95/Apps/correo-diario/apps/correo-diario/app.json",
       "project_url": "https://github.com/xycel95/Apps/tree/correo-diario/apps/correo-diario"
+    },
+    {
+      "id": "turnos-bell",
+      "name": "Turnos Bell",
+      "branch": "turnos-bell",
+      "path": "apps/turnos-bell",
+      "manifest_url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/app.json",
+      "project_url": "https://github.com/xycel95/Apps/tree/turnos-bell/apps/turnos-bell"
     }
   ]
 }
