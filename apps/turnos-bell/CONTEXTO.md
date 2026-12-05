@@ -1,6 +1,8 @@
 # Estado del proyecto
 
-La versión 1.2.0 incorpora tipos de puestos, reglas generales, horas extra excepcionales y el guardado visible del horario definitivo. PDF y PNG muestran el distintivo de Taco Bell, el restaurante y el estado del horario. La interfaz se ejecuta en una ventana de Edge con un perfil dedicado. El equipo, las reglas, los eventos y los cuadrantes se guardan en IndexedDB bajo el usuario de Windows.
+La versión 1.3.0 añade la selección múltiple de empleados para una regla, archivos independientes por restaurante, copia completa cada cinco minutos, guardado manual y confirmación de salida. El archivo activo y su permiso se recuerdan en IndexedDB bajo la misma ruta y perfil. Cambiar de archivo sustituye en una transacción el estado, el destino y el historial de recuperación local. Las copias conservan el esquema JSON anterior. El proceso de escritorio permanece activo hasta resolver la salida.
+
+La versión 1.2.0 incorporó tipos de puestos, reglas generales, horas extra excepcionales y el guardado visible del horario definitivo. PDF y PNG muestran el distintivo de Taco Bell, el restaurante y el estado del horario. La interfaz se ejecuta en una ventana de Edge con un perfil dedicado. El equipo, las reglas, los eventos y los cuadrantes se guardan en IndexedDB bajo el usuario de Windows.
 
 El catálogo de puestos pertenece al restaurante. Las asignaciones conservan el nombre guardado en cada semana. En las copias anteriores se deduce el catálogo de las fichas, la cobertura y los eventos. Las reglas generales se guardan por semana y se combinan con las personales al generar y revisar. El estado definitivo reutiliza el cierre de semana, de modo que un cuadrante cerrado anteriormente aparece como definitivo.
 

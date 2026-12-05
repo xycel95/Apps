@@ -873,6 +873,37 @@ small {
   width:65px
 }
 
+.data .team-check {
+  width: 42px;
+  padding: 4px 0 4px 8px
+}
+
+.team-check label {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  cursor: pointer
+}
+
+.rule-recipients {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-height: 7rem;
+  overflow: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0
+}
+
+.rule-recipients li {
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+  font-size: 13px
+}
+
 .badgecode {
   width: 40px;
   height: 40px;
@@ -1577,6 +1608,8 @@ details summary {
   gap: 8px;
 }
 .bar-tools { gap: 16px; }
+.bar-tools, .desktop-tools { flex-wrap: wrap; }
+.topbar:has([data-backup-label]) { height: auto; min-height: 60px; padding-block: 8px; flex-wrap: wrap; gap: 8px; }
 .theme-control {
   gap: 4px;
   min-height: 32px;

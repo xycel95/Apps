@@ -114,7 +114,7 @@ static B locate_edge(const W *var) {
     if(!count || count>=MAXPATH || !appendw(edge,L"\\Microsoft\\Edge\\Application\\msedge.exe")) return 0;
     D attr=GetFileAttributesW(edge);return attr!=FILE_NOT_FOUND && !(attr&16);
 }
-static B open_window(B registered) {
+B launch_editor(B registered,B exit_question,const W *session) {
     if(!locate_edge(L"ProgramFiles(x86)") && !locate_edge(L"ProgramW6432") &&
        !locate_edge(L"ProgramFiles") && !locate_edge(L"LOCALAPPDATA")) {
         MessageBoxW(0,L"Turnos Bell necesita Microsoft Edge instalado en este equipo.",L"Turnos Bell",0x10);return 0;
@@ -131,7 +131,8 @@ static B open_window(B registered) {
         else { uri[k++]='%';uri[k++]=hex[c>>4];uri[k++]=hex[c&15]; }
     }
     uri[k]=0;
-    if(!appendw(uri,registered?L"#escritorio":L"#sin-actualizador") || !joinw(edge_cmd,L"\"",edge) ||
+    if(!appendw(uri,registered?L"#escritorio":L"#sin-actualizador") || (exit_question && !appendw(uri,L"-salida")) ||
+       !appendw(uri,L"?ventana=") || !appendw(uri,session) || !joinw(edge_cmd,L"\"",edge) ||
        !appendw(edge_cmd,L"\" --no-first-run --no-default-browser-check --start-maximized --user-data-dir=\"") ||
        !appendw(edge_cmd,profile) || !appendw(edge_cmd,L"\" --app=\"") || !appendw(edge_cmd,uri) || !appendw(edge_cmd,L"\"")) return 0;
     return launch(edge,edge_cmd,0);
@@ -169,8 +170,9 @@ static B run_application(B prepare_only) {
     D n=0;while(record[n]) n++;record[n++]='\n';
     if(ok) ok=atomic_write(active_path,record,n);
     unlock(lock);
-    if(!ok || prepare_only) return ok;
-    return open_window(registered);
+    if(!ok) return 0;
+    if(prepare_only) return spawn(binary,L"--vigilar",0);
+    return desktop_session(registered,0);
 }
 void entry(void) {
     if(!initialize_paths()) {
@@ -183,6 +185,7 @@ void entry(void) {
         result=run_application(0)?0:1;
         if(result) MessageBoxW(0,L"No se ha podido abrir Turnos Bell. Comprueba el espacio disponible y los permisos de la carpeta local.",L"Turnos Bell",0x10);
     } else if(count==2 && equalw(args[1],L"--preparar")) result=run_application(1)?0:1;
+    else if(count==2 && equalw(args[1],L"--vigilar")) result=desktop_session(1,1)?0:1;
     else if(count==2) {
         const W *prefix=L"xycel-turnosbell://actualizar/", *arg=args[1];
         while(*prefix && *prefix==*arg) {prefix++;arg++;}

@@ -1,5 +1,12 @@
 # Notas de parche
 
+## 1.3.0 · 5 de diciembre de 2026
+
+- **Equipo y reglas** permite marcar varios empleados y añadirles la misma regla en un solo paso. Cada persona recibe su propia copia y puede acumular más condiciones.
+- En el primer inicio puedes crear un restaurante y elegir dónde guardar su archivo, o abrir una copia existente. **Abrir archivo** cambia de tienda y de destino de autoguardado.
+- **Guardar copia** escribe todo el restaurante de inmediato. El autoguardado actualiza ese JSON cada cinco minutos mientras la app está abierta.
+- Al salir puedes guardar la copia, salir sin actualizarla o volver al horario.
+
 ## 1.2.0 · 5 de diciembre de 2026
 
 - Nueva sección **Tipos de puestos**. Crea la lista en el alta y selecciona el puesto de cada empleado. También está disponible al definir mínimos de personal y eventos.

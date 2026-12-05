@@ -2,7 +2,7 @@
 
 ## Preparar el primer cuadrante
 
-1. Descarga y abre **TurnosBell.exe**. Puedes explorar «Probar con un ejemplo» antes de introducir tu equipo.
+1. Abre **TurnosBell.exe**. En **Archivos de restaurante**, elige **Crear restaurante** para seleccionar la carpeta y el nombre del archivo JSON. Si ya tienes una copia, pulsa **Abrir archivo**, selecciónala y confirma el restaurante. Puedes explorar «Probar con un ejemplo» antes de introducir el equipo.
 2. Escribe el nombre del restaurante, cuántas personas trabajan allí y la semana de partida. En el siguiente paso abre **Gestionar puestos** para añadir los que necesites. Después indica el nombre y el contrato de cada persona y elige su puesto en el desplegable.
 3. En «Tipos de turno» ajusta las horas de apertura, intermedio y cierre. Puedes crear turnos partidos y turnos que terminan al día siguiente. Libre y Vacaciones se registran sin franja de trabajo.
 
@@ -13,6 +13,8 @@ El menú **Tipos de puestos** mantiene la lista del restaurante. Empiezas con Ge
 ## Reglas generales y personales
 
 En **Equipo y reglas → Reglas generales** puedes poner una condición para cada miembro de la plantilla, por ejemplo, un mínimo de dos días libres. También se aplica a personas que añadas después. Las reglas personales se suman a las generales. Si dos condiciones obligatorias chocan, la propuesta identifica a quién afectan para que puedas corregirlas.
+
+Para añadir una condición a varios empleados, marca sus casillas en **Equipo y reglas** y pulsa **Añadir regla a la selección**. Revisa los nombres y confirma con **Aplicar a…**. Cada empleado marcado recibe una regla personal que después puedes modificar o quitar por separado.
 
 En **Equipo y reglas**, abre las reglas de una persona y pulsa «Añadir regla» por cada condición. Para alguien que solo hace apertura, trabaja siempre los lunes y martes y libra dos días, añade estas tres reglas.
 
@@ -40,6 +42,14 @@ Usa **Nueva semana** para partir de otra existente. Puedes copiar sus asignacion
 - Desde **Archivos → Importar Excel**, elige una hoja con un empleado por fila. Asocia las columnas a los días y revisa las equivalencias de empleados y turnos antes de confirmar.
 - Desde el icono de impresora, elige **Un día concreto**, la semana o una persona. Puedes imprimir, guardar un PDF con el diálogo de impresión o generar una imagen PNG para el corcho. Los tres formatos de horario llevan la campana de Taco Bell, el nombre del restaurante y la indicación Borrador o Definitivo.
 - Para cambiar de ordenador, usa **Archivos → Guardar copia** y lleva el `.json` al otro equipo. Abre Turnos Bell, elige **Restaurar una copia** y revisa el contenido antes de confirmar. La copia incluye las semanas, las reglas, el equipo y los eventos.
+
+## Archivos de restaurante y copias completas
+
+**Guardar copia**, en la barra superior, actualiza el archivo del restaurante abierto. La aplicación también lo guarda cada cinco minutos mientras esté abierta. Incluye todos los años y semanas, la plantilla, puestos, contratos, turnos, reglas, eventos y horarios definitivos. **Copia cada 5 min** muestra el nombre del archivo, la hora del último guardado y la opción de cambiar su ubicación. Si la carpeta deja de estar disponible, la app indica cómo autorizar el archivo o elegir otra ubicación.
+
+Para trabajar con otra tienda, pulsa **Abrir archivo**, selecciona su JSON y comprueba el nombre del restaurante. Si tienes cambios pendientes puedes guardar la tienda actual antes de cambiar, cambiar sin actualizar su copia o cancelar. Para dar de alta otra tienda, abre **Copia cada 5 min → Crear restaurante** y usa un nombre de archivo distinto.
+
+Al cerrar Turnos Bell con la **X**, **Alt+F4** o el botón **Salir de Turnos Bell**, elige **Guardar y salir**, **Salir sin guardar copia** o **Volver al horario**. Si la escritura falla, puedes elegir otra ubicación antes de salir. Al abrir el programa de nuevo en el mismo ordenador se recupera el último restaurante activo. Para trasladarlo, guarda su copia y usa **Abrir archivo** en el otro ordenador.
 
 ## Tema y actualizaciones
 

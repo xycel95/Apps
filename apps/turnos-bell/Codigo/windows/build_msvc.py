@@ -24,13 +24,13 @@ def main():
         (temp / 'manifest.xml').write_bytes(manifest_bytes())
         subprocess.run(['rc', '/nologo', '/fo', str(temp / 'version.res'), 'version.rc'],
                        cwd=temp, check=True)
-        for source in [directory / 'inicio.c', directory / 'actualizar.c', temp / 'document.c']:
+        for source in [directory / 'inicio.c', directory / 'actualizar.c', directory / 'salida.c', temp / 'document.c']:
             subprocess.run(['cl', '/nologo', '/c', '/utf-8', '/std:c11', '/O1', '/GS-', '/MT',
                             str(source), '/Fo' + str(temp / (source.stem + '.obj'))],
                            cwd=temp, check=True)
         subprocess.run(['link', '/nologo', '/SUBSYSTEM:WINDOWS', '/ENTRY:entry',
                         '/DYNAMICBASE', '/NXCOMPAT', '/MACHINE:X64', '/MANIFEST:NO',
-                        'inicio.obj', 'actualizar.obj', 'document.obj', 'version.res', 'kernel32.lib', 'user32.lib',
+                        'inicio.obj', 'actualizar.obj', 'salida.obj', 'document.obj', 'version.res', 'kernel32.lib', 'user32.lib',
                         'shell32.lib', 'version.lib', 'advapi32.lib', 'winhttp.lib', 'bcrypt.lib',
                         '/OUT:' + str(target)], cwd=temp, check=True)
 

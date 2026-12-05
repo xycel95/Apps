@@ -69,6 +69,36 @@ const Core = (() => {
     return name;
   }
   const rulesFor = (week, personId) => [...(week.teamRules || []), ...week.rules.filter(r => r.person === personId)];
+  function saveRule(weeks, weekKey, data, {personIds, ruleId, includeLater}) {
+    const origin = weeks.find(week => week.key === weekKey);
+    if (!origin || origin.closed) throw Error('Esta semana está cerrada.');
+    const selected = personIds === null ? null : [...new Set(personIds)];
+    const listKey = selected ? 'rules' : 'teamRules';
+    if (selected && (!selected.length || selected.some(id => !origin.team.some(p => p.id === id))))
+      throw Error('Vuelve a seleccionar los empleados que recibirán la regla.');
+    if (ruleId && !(origin[listKey] || []).some(r => r.id === ruleId &&
+      (!selected || (selected.length === 1 && r.person === selected[0]))))
+      throw Error('La regla ha cambiado. Vuelve a abrirla.');
+
+    const copies = selected ? selected.map(person => ({...data, id: ruleId || id(), person})) : [{...data, id: ruleId || id()}];
+    const changes = new Map();
+    for (const week of weeks) {
+      if (week.key !== weekKey && (!includeLater || week.key < weekKey || week.closed)) continue;
+      const members = new Set(week.team.map(p => p.id));
+      const recipients = selected ? copies.filter(r => members.has(r.person)) : copies;
+      if (!recipients.length) continue;
+      const expired = week.key !== weekKey && data.to && data.to < week.key;
+      if (!expired && data.shift && !week.shifts.some(s => s.id === data.shift && (data.type !== 'only' || s.kind === 'work')))
+        throw Error('El turno no está disponible en la semana del ' + fmt(week.key) + '. Puedes desmarcar la actualización de las semanas posteriores.');
+      const rules = new Map((week[listKey] || []).map(r => [r.id, r]));
+      for (const r of recipients) {
+        if (expired) rules.delete(r.id);
+        else rules.set(r.id, copy(r));
+      }
+      changes.set(week, [...rules.values()]);
+    }
+    for (const [week, rules] of changes) week[listKey] = rules;
+  }
   const scheduleStatus = week => week.closed ? 'Definitivo' : 'Borrador';
   const isTime = s => typeof s === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(s);
   function segments(s) {
@@ -611,7 +641,7 @@ const Core = (() => {
     norm,
     id,
     copy,
-    defaultRoles, defaultTeamRole, rolesFromWeeks, addRole, rulesFor, scheduleStatus,
+    defaultRoles, defaultTeamRole, rolesFromWeeks, addRole, rulesFor, saveRule, scheduleStatus,
     isTime,
     segments,
     minutes,

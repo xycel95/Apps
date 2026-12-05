@@ -47,6 +47,13 @@ gcc -std=c11 -O2 -fshort-wchar pruebas/actualizador.c windows/actualizar.c -lcry
 ./prueba-actualizador TurnosBell.exe
 ```
 
+El archivo `app/backup.js` mantiene el destino de copia, el cambio de restaurante y la confirmación de salida. Usa un archivo elegido por el usuario y recuerda su identificador en IndexedDB. El proceso `windows/salida.c` mantiene abierta la sesión de escritorio cuando se cierra la vista de Edge. Para comprobar sus decisiones con ventanas simuladas en Linux:
+
+```sh
+gcc -std=c11 -O2 -fshort-wchar pruebas/salida.c windows/salida.c -o prueba-salida
+./prueba-salida
+```
+
 ## Identidad visual
 
 El símbolo de la campana de Taco Bell procede de Simple Icons (CC0). Taco Bell es una marca de sus titulares. [Fuente de la imagen](https://motionsites.org/icons/simple-icons/tacobell)

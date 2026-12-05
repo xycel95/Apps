@@ -15,7 +15,7 @@ def manifest_bytes():
 def bundle():
     app=BASE/'app'
     html=(app/'index.html').read_text(encoding='utf-8')
-    for f in ('theme','model','solver','excel','ui','desktop','config','files'):
+    for f in ('theme','model','solver','excel','ui','desktop','config','files','backup'):
         html=html.replace('/* '+f+'.js */',(app/(f+'.js')).read_text(encoding='utf-8'))
     html=html.replace('/* style.css */',(app/'style.css').read_text(encoding='utf-8'))
     import base64
@@ -45,7 +45,7 @@ def main():
         os.chdir(work)
         def run(*cmd):sp.run(cmd,check=True)
         Path('app.html').write_bytes(bundle().encode('utf-8'))
-        for module in ('inicio','actualizar'):
+        for module in ('inicio','actualizar','salida'):
             run('gcc','-S','-Os','-std=c11','-ffreestanding','-fno-builtin','-fno-asynchronous-unwind-tables','-fno-unwind-tables','-fno-stack-protector','-fno-ident','-fpie','-mno-red-zone','-fshort-wchar','-mabi=ms','-mno-stack-arg-probe','-fno-jump-tables',str(BASE/'windows'/(module+'.c')),'-o','main.s')
             asm=Path('main.s').read_text();asm=re.sub(r'^\s*\.(?:file|type|size|local|ident)\s+.*$','',asm,flags=re.M)
             asm=re.sub(r'^\s*\.section\s+\.rodata[^\n]*',r'\n.section .rdata,"dr"',asm,flags=re.M)
@@ -56,13 +56,14 @@ def main():
         assemble('stub','.text\n.globl stub\nstub:\nret\n')
         dlls={
             'KERNEL32': ['GetEnvironmentVariableW','GetFileAttributesW','CreateDirectoryW','CreateFileW','WriteFile','ReadFile','FlushFileBuffers','CloseHandle','GetCurrentProcessId','MoveFileExW','DeleteFileW','CopyFileW','CreateProcessW','WideCharToMultiByte','ExitProcess','GetModuleFileNameW','GetCommandLineW','LocalFree','CreateMutexW','ReleaseMutex','WaitForSingleObject','GetExitCodeProcess','FindFirstFileW','FindNextFileW','FindClose','GetSystemTimeAsFileTime'],
-            'USER32': ['MessageBoxW'],
+            'USER32': ['MessageBoxW','EnumWindows','GetClassNameW','GetWindowTextW','IsWindow','IsIconic','ShowWindow','SetForegroundWindow','PostMessageW','GetSystemMetrics'],
             'SHELL32': ['CommandLineToArgvW'],
             'VERSION': ['GetFileVersionInfoSizeW','GetFileVersionInfoW','VerQueryValueW'],
             'ADVAPI32': ['RegCreateKeyExW','RegSetValueExW','RegCloseKey'],
             'WINHTTP': ['WinHttpOpen','WinHttpSetTimeouts','WinHttpConnect','WinHttpOpenRequest','WinHttpSetOption','WinHttpSendRequest','WinHttpReceiveResponse','WinHttpQueryHeaders','WinHttpReadData','WinHttpCloseHandle'],
             'BCRYPT': ['BCryptOpenAlgorithmProvider','BCryptCreateHash','BCryptHashData','BCryptFinishHash','BCryptDestroyHash','BCryptCloseAlgorithmProvider']
         }
+        dlls['KERNEL32'].append('Sleep')
         for dll,funcs in dlls.items():
             Path(dll+'.def').write_text('LIBRARY '+dll+'.dll\nEXPORTS\n'+'\n'.join(f+'=stub' for f in funcs))
             run('ld','-mi386pep','--dll','--entry','stub','--out-implib',dll+'.a','-o',dll+'.dll','stub.obj',dll+'.def')
@@ -107,5 +108,5 @@ def main():
                 else:
                     f=child+'.bin';Path(f).write_bytes(val);sections.extend([child+':','.rva '+child+'_data','.long '+str(len(val))+',0,0']);payload.extend(['.balign 4',child+'_data:', '.incbin "'+f+'"'])
         tree(nodes,'root');assemble('res','\n'.join(sections+payload)+'\n')
-        run('ld','-mi386pep','--subsystem','windows:6.2','--entry','entry','--image-base','0x140000000','--gc-sections','--dynamicbase','--nxcompat','--no-insert-timestamp','-s','-o',str(out),'inicio.obj','actualizar.obj','doc.obj','res.obj',*[k+'.a' for k in dlls])
+        run('ld','-mi386pep','--subsystem','windows:6.2','--entry','entry','--image-base','0x140000000','--gc-sections','--dynamicbase','--nxcompat','--no-insert-timestamp','-s','-o',str(out),'inicio.obj','actualizar.obj','salida.obj','doc.obj','res.obj',*[k+'.a' for k in dlls])
 if __name__=='__main__':main()

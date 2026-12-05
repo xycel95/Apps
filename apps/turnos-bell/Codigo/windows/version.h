@@ -1,7 +1,7 @@
 #ifndef TURNOS_VERSION_H
 #define TURNOS_VERSION_H
 #define TB_MAJOR 1
-#define TB_MINOR 2
+#define TB_MINOR 3
 #define TB_PATCH 0
 #define TB_STR1(x) #x
 #define TB_STR(x) TB_STR1(x)

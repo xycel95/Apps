@@ -4,6 +4,7 @@ const C = Core,
   $$ = (s, root=document) => [...root.querySelectorAll(s)];
 const E = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 const Ipaths = {
+  exit: '<path d="M10 4H4v16h6m-2-8h13m-5-5 5 5-5 5"/>',
   grid: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 11h18M9 11v9m6-9v9"/>',
   jobs: '<rect x="3" y="7" width="18" height="14" rx="2"/><path d="M8 7V4h8v3M3 12c5 3 13 3 18 0m-9 0v3"/>',
   team: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2m1-15a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 5"/>',
@@ -65,9 +66,11 @@ let st = null,
   view = 'grid',
   demo = false,
   chain = Promise.resolve(),
+  pendingSaves = 0,
   wizard = null,
   modeToken = 0,
   cleanModal = null,
+  dismissModal = null,
   toTimer = null;
 const handlers = {};
 const w = () => st?.weeks.find(x => x.key === st.active),
@@ -98,6 +101,7 @@ function showError(e) {
 }
 function closeModal() {
   modeToken++;
+  dismissModal = null;
   if (cleanModal) {
     const f = cleanModal;
     cleanModal = null;
@@ -108,10 +112,11 @@ function closeModal() {
 }
 function modal(title, subtitle, body, save='', callback=null, opts={}) {
   closeModal();
+  dismissModal = opts.onDismiss || null;
   const token = modeToken,
     d = $('#dialog');
   d.className = opts.wide ? 'wide' : '';
-  d.innerHTML = '<form id="modal-form"><header class="modhead"><div><h2 id="modal-title">' + E(title) + '</h2>' + (subtitle ? '<p>' + E(subtitle) + '</p>' : '') + '</div>' + ib('Cerrar ventana', 'close', 'x') + '</header><div class="modbody stack">' + body + '<p class="formerr" id="form-error" role="alert"></p></div><footer class="modfoot">' + (opts.left || '') + btn(save ? (opts.cancelLabel || 'Cancelar') : 'Cerrar', 'close') + (save ? '<button class="btn primary" type="submit">' + E(save) + '</button>' : '') + '</footer></form>';
+  d.innerHTML = '<form id="modal-form"><header class="modhead"><div><h2 id="modal-title">' + E(title) + '</h2>' + (subtitle ? '<p>' + E(subtitle) + '</p>' : '') + '</div>' + ib('Cerrar ventana', 'close', 'x') + '</header><div class="modbody stack">' + body + '<p class="formerr" id="form-error" role="alert"></p></div><footer class="modfoot">' + (opts.left || '') + btn(opts.cancelLabel || (save ? 'Cancelar' : 'Cerrar'), 'close') + (save ? '<button class="btn primary" type="submit">' + E(save) + '</button>' : '') + '</footer></form>';
   d.showModal();
   const form = $('#modal-form');
   form.onsubmit = async ev => {
@@ -141,7 +146,7 @@ function message(title, text) {
 }
 $('#dialog').addEventListener('cancel', e => {
   e.preventDefault();
-  closeModal()
+  handlers.close()
 });
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-do]');
@@ -151,7 +156,11 @@ document.addEventListener('click', e => {
   if (fn)
     Promise.resolve().then(() => fn(b.dataset.a || '', b.dataset.b || '', b)).catch(showError)
 });
-handlers.close = closeModal;
+handlers.close = () => {
+  const after = dismissModal;
+  closeModal();
+  if (after) after();
+};
 async function getDb() {
   return new Promise((ok, fail) => {
     const r = indexedDB.open('TurnosBell-archivo', 1);
@@ -167,7 +176,7 @@ async function loadRec(key) {
     r.onerror = () => fail(r.error)
   })
 }
-function saveRec(next) {
+function saveRec(next, fileChange) {
   return new Promise((ok, fail) => {
     const tx = db.transaction('datos', 'readwrite'),
       os = tx.objectStore('datos'),
@@ -180,7 +189,11 @@ function saveRec(next) {
         tx.abort();
         return
       }
-      if (old)
+      if (fileChange) {
+        os.delete('anterior');
+        if (fileChange.config) os.put({...fileChange.config, revision:rev + 1}, 'copia-completa-archivo');
+        else os.delete('copia-completa-archivo');
+      } else if (old?.data)
         os.put(old, 'anterior');
       os.put({
         rev: rev + 1,
@@ -196,21 +209,23 @@ function saveRec(next) {
     }
   })
 }
-function mutate(fn) {
+function mutate(fn, fileChange) {
+  pendingSaves++;
   const run = async () => {
     const next = C.copy(st);
-    const result = fn(next) || next;
-    C.validate(result);
+    const changed = fn(next);
+    const result = changed === undefined ? next : changed;
+    if (result !== null || !fileChange) C.validate(result);
     if (!demo) {
       if (!db)
         throw Error('El archivo local no está disponible.');
       try {
-        await saveRec(result);
+        await saveRec(result, fileChange);
         rev++
       } catch (e) {
         if (e.code === 'STALE') {
           const fresh = await loadRec('actual');
-          st = C.validate(fresh.data);
+          st = fresh.data ? C.validate(fresh.data) : null;
           rev = fresh.rev;
           closeModal();
           render()
@@ -219,12 +234,16 @@ function mutate(fn) {
       }
     }
     st = result;
+    if (fileChange) { wizard = null; view = 'grid'; }
     render()
   };
-  const job = chain.then(run, run);
+  const job = chain.then(run, run).finally(() => { pendingSaves--; });
   chain = job.catch(() => {});
   return job
 }
+window.addEventListener('beforeunload', event => {
+  if (pendingSaves) { event.preventDefault(); event.returnValue = true; }
+});
 function edit(fn) {
   const key = w().key;
   return mutate(s => {
@@ -243,7 +262,7 @@ async function startApp() {
     const rec = await loadRec('actual');
     if (rec) {
       rev = rec.rev;
-      st = C.validate(rec.data)
+      st = rec.data ? C.validate(rec.data) : null
     }
     render()
   } catch (e) {
@@ -274,7 +293,7 @@ function render() {
     history: historyPage,
     files: filesPage
   }[view] || dashboard)();
-  $('#app').innerHTML = '<div class="layout"><aside class="side">' + brand() + '<nav aria-label="Navegación principal">' + nav.map(([v, l, i]) => (v === 'history' ? '<div class="navline"></div>' : '') + '<button class="navbtn ' + (view === v ? 'active' : '') + '"' + (view === v ? ' aria-current="page"' : '') + ' data-do="nav" data-a="' + v + '">' + ic(i) + l + '</button>').join('') + '</nav><div class="sidefoot"><div class="storeicon">' + ic('store') + '</div><div><strong>' + E(st.store) + '</strong><small>Restaurante</small></div></div></aside><main class="main"><div class="topbar"><div class="row">' + ib('Menú de navegación', 'menu', 'menu').replace('iconbtn', 'iconbtn menu') + '<div class="crumb">Planificación ' + ic('right').replace('class="ico"', 'class="ico" style="width:12px"') + ' <b>' + E(page[1]) + '</b></div></div>' + ('<div class="bar-tools">'+desktopButtons()+(demo ? btn('Salir del ejemplo', 'exitdemo', 'left', 'small') : '<div class="local"><i class="dot"></i> Guardado en este equipo</div>')+'</div>') + '</div><div class="mainin">' + (week.closed && !['grid', 'history', 'files', 'roles'].includes(view) ? '<div class="note" style="margin-bottom:14px">Semana cerrada. Puedes reabrirla desde el cuadrante.</div>' : '') + body + '</div></main></div>'
+  $('#app').innerHTML = '<div class="layout"><aside class="side">' + brand() + '<nav aria-label="Navegación principal">' + nav.map(([v, l, i]) => (v === 'history' ? '<div class="navline"></div>' : '') + '<button class="navbtn ' + (view === v ? 'active' : '') + '"' + (view === v ? ' aria-current="page"' : '') + ' data-do="nav" data-a="' + v + '">' + ic(i) + l + '</button>').join('') + '</nav><div class="sidefoot"><div class="storeicon">' + ic('store') + '</div><div><strong>' + E(st.store) + '</strong><small>Restaurante</small></div></div></aside><main class="main"><div class="topbar"><div class="row">' + ib('Menú de navegación', 'menu', 'menu').replace('iconbtn', 'iconbtn menu') + '<div class="crumb">Planificación ' + ic('right').replace('class="ico"', 'class="ico" style="width:12px"') + ' <b>' + E(page[1]) + '</b></div></div>' + ('<div class="bar-tools">'+desktopButtons()+(demo ? btn('Salir del ejemplo', 'exitdemo', 'left', 'small') : Backups.buttons())+'</div>') + '</div><div class="mainin">' + (week.closed && !['grid', 'history', 'files', 'roles'].includes(view) ? '<div class="note" style="margin-bottom:14px">Semana cerrada. Puedes reabrirla desde el cuadrante.</div>' : '') + body + '</div></main></div>'
 }
 function renderSetup() {
   if (wizard?.week && !wizard.roles) wizard.roles = C.rolesFromWeeks([wizard.week]);
@@ -283,7 +302,7 @@ function renderSetup() {
   const step = wizard?.step || 1;
   let form = '';
   if (step === 1) {
-    form = '<div class="wstep"><span></span><span></span> Paso 1 de 2</div><div class="gap6"><h1>Configura tu restaurante</h1><p class="sub">Elige el tamaño inicial del equipo y la semana por la que quieres empezar.</p></div><form id="setup1" class="stack">' + field('Nombre del restaurante', inp('store', wizard?.store || 'Taco Bell', 'text', 'required maxlength="160"')) + '<div class="fields">' + field('Número de empleados', inp('count', wizard?.count || 8, 'number', 'min="1" max="9999" step="1" required')) + field('Horas semanales habituales', inp('contract', wizard?.contract ?? 40, 'number', 'min="0" max="168" step="any" required')) + '</div>' + field('Primera semana', inp('date', wizard?.date || month, 'date', 'required') + '<small>La semana empieza el lunes.</small>') + '<div><button type="submit" class="btn primary">Continuar ' + ic('arrow') + '</button></div></form><div class="introfoot">' + linkbtn('Probar con un ejemplo', 'demo', 'grid') + linkbtn('Restaurar una copia', 'restore', 'up') + '</div>'
+    form = '<div class="wstep"><span></span><span></span> Paso 1 de 2</div><div class="gap6"><h1>Configura tu restaurante</h1><p class="sub">Elige el tamaño inicial del equipo y la semana por la que quieres empezar.</p></div><form id="setup1" class="stack">' + field('Nombre del restaurante', inp('store', wizard?.store || 'Taco Bell', 'text', 'required maxlength="160"')) + '<div class="fields">' + field('Número de empleados', inp('count', wizard?.count || 8, 'number', 'min="1" max="9999" step="1" required')) + field('Horas semanales habituales', inp('contract', wizard?.contract ?? 40, 'number', 'min="0" max="168" step="any" required')) + '</div>' + field('Primera semana', inp('date', wizard?.date || month, 'date', 'required') + '<small>La semana empieza el lunes.</small>') + '<div><button type="submit" class="btn primary">Continuar ' + ic('arrow') + '</button></div></form><div class="introfoot">' + linkbtn('Probar con un ejemplo', 'demo', 'grid') + linkbtn('Abrir archivo', 'open-restaurant', 'folder') + '</div>'
   }
   else {
     form = '<div class="wstep second"><span></span><span></span> Paso 2 de 2</div><div class="gap6"><h1>Prepara el equipo</h1><p class="sub">Elige el puesto y las horas de contrato de cada persona.</p></div><form id="setup2" class="stack"><div class="spread"><div><strong>Tipos de puestos</strong><small style="display:block">' + E(wizard.roles.join(' · ')) + '</small></div>' + btn('Gestionar puestos', 'wizard-roles', 'jobs', 'small') + '</div><div class="teamsetup"><div class="fields"><small>Nombre</small><small>Puesto</small><small>Horas</small></div>' + wizard.week.team.map((p, i) => '<div class="fields">' + inp('p' + i, p.name, 'text', 'required maxlength="160" aria-label="Nombre del empleado ' + (i + 1) + '"') + roleSelect('r' + i, p.role, wizard.roles, false, 'required aria-label="Puesto del empleado ' + (i + 1) + '"') + inp('h' + i, p.contract / 60, 'number', 'min="0" max="168" step="any" required aria-label="Horas del empleado ' + (i + 1) + '"') + '</div>').join('') + '</div><div class="spread"><span><strong>Tipos de turno</strong><small style="display:block">' + E(wizard.week.shifts.map(s => s.name).join(' · ')) + '</small></span>' + btn('Configurar', 'wizard-shifts', 'clock', 'small') + '</div><div class="actions">' + btn('Atrás', 'wizard-back', 'left') + '<button class="btn primary" type="submit">Abrir mi cuadrante ' + ic('arrow') + '</button></div></form>'
@@ -337,6 +356,7 @@ function renderSetup() {
           weeks: [wizard.week]
         };
         await mutate(() => s);
+        Backups.firstRestaurant();
         wizard = null;
         toast('Semana creada. Ya puedes asignar turnos.')
       } catch (err) {

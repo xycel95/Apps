@@ -1,17 +1,26 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.2.0 para Windows de 64 bits
+Versión 1.3.0 para Windows de 64 bits
 
 PRIMERA VEZ
 Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
 
+En el primer inicio, elige «Crear restaurante» y selecciona dónde guardar su archivo JSON. Para continuar con una tienda existente, elige «Abrir archivo» y selecciona su copia.
+
 Pulsa «Probar con un ejemplo» para explorar un cuadrante ficticio. «Salir del ejemplo» te devuelve al inicio. Para empezar con tu equipo, indica el restaurante, el número de empleados y la primera semana. Pulsa «Gestionar puestos» para añadir tus tipos de puestos. Elige uno en el desplegable de cada trabajador y revisa sus horas de contrato. Después podrás gestionar la lista desde «Tipos de puestos».
 
 PREPARAR Y GENERAR LA SEMANA
-1. En «Equipo y reglas → Reglas generales» puedes añadir reglas para toda la plantilla, incluidas las futuras incorporaciones. Para añadir condiciones personales, pulsa el botón de reglas de esa persona. Puedes añadir varias. Para Ana, combina «Solo este turno al trabajar» con Apertura, «Turno fijo» con Apertura los lunes y martes, y «Días libres» con Exactamente 2. Usa una fecha o un intervalo para vacaciones o cambios puntuales.
+1. En «Equipo y reglas → Reglas generales» puedes añadir reglas para toda la plantilla, incluidas las futuras incorporaciones. Para aplicar una condición a varios empleados, marca sus casillas, pulsa «Añadir regla a la selección», revisa los nombres y confirma. Cada persona recibe su propia regla. Para añadir condiciones personales, pulsa el botón de reglas de esa persona. Puedes añadir varias. Para Ana, combina «Solo este turno al trabajar» con Apertura, «Turno fijo» con Apertura los lunes y martes, y «Días libres» con Exactamente 2. Usa una fecha o un intervalo para vacaciones o cambios puntuales.
 2. En «Cobertura», introduce el mínimo de personas por turno y día. Si necesitas personal de cocina o caja, añade también mínimos por puesto. El generador intenta cubrir los turnos dentro del contrato antes de proponer extras. La propuesta detalla el saldo de cada persona. Aquí puedes imponer un máximo estricto.
 3. En «Eventos», indica fecha, horario y previsión. Confirma el mínimo de personas que deben estar presentes durante toda la franja. Los mínimos habituales por turno también se aplican.
 4. En «Cuadrante», pulsa una casilla para asignar un turno. El candado protege esa asignación. Pulsa «Generar horario», revisa la propuesta y sus avisos y elige «Aplicar propuesta». Si las reglas obligatorias chocan, la aplicación mostrará qué empleado necesita revisión.
 5. Cada cambio se guarda en el ordenador. Para dar la semana por definitiva, pulsa «Guardar como definitivo» y confirma. También puedes elegir «Seguir en borrador». Un horario definitivo se puede editar de nuevo desde «Reabrir horario».
+
+COPIA COMPLETA Y CAMBIO DE TIENDA
+La barra superior permite «Guardar copia» al momento. Cada cinco minutos, mientras esté abierta la app, la copia completa se actualiza en la ubicación elegida. Incluye todas las semanas. Consulta la hora del último guardado y el archivo desde «Copia cada 5 min».
+
+Para cambiar de tienda usa «Abrir archivo». Si tienes cambios pendientes, decide si quieres guardarlos antes de cambiar. Puedes crear otro restaurante desde «Copia cada 5 min → Crear restaurante». Para llevarlo a otro ordenador, guarda y traslada el archivo JSON.
+
+Al cerrar con la X, Alt+F4 o el botón de salida, elige «Guardar y salir», «Salir sin guardar copia» o «Volver al horario».
 
 HISTÓRICO Y NUEVA SEMANA
 «Nueva semana» permite elegir la semana de partida y copiar también sus asignaciones si lo deseas. El histórico agrupa los cuadrantes por el año y el mes de su lunes. Las semanas anteriores conservan sus propios contratos y horarios.

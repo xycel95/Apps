@@ -56,7 +56,8 @@ function restorePreview(data, title, source='') {
     if (demo)
       demo = false;
     view = 'grid';
-    await mutate(() => C.copy(data));
+    if (source) await Backups.restoreImported(data);
+    else await mutate(() => C.copy(data));
     toast('Copia restaurada')
   })
 }

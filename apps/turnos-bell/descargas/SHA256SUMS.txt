@@ -1,2 +1,2 @@
-d2af787b339731125d8978aa41e04091abd97af002afc919f73fd41a524976fc  TurnosBell_1.2.0_Windows.zip
-55d7152b69f67ba0762ba54e74cb15a82f61beaa32339c72eee157876662953a  versiones/1.2.0/TurnosBell.exe
+98e4acc722fe4e1b24a4ee0ec36a7b8eba43d9bf763ddc74a12aa78b603d89c9  TurnosBell_1.3.0_Windows.zip
+5847420d3be6390f6b3a7ca09a94ba9cae5cbe66b8a2639018d00e738b4c3e04  versiones/1.3.0/TurnosBell.exe

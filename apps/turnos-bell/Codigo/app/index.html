@@ -21,6 +21,7 @@
   <script>/* desktop.js */</script>
   <script>/* config.js */</script>
   <script>/* files.js */</script>
-  <script>startApp().then(UpdateUI.resume);</script>
+  <script>/* backup.js */</script>
+  <script>startApp().then(UpdateUI.resume).then(Backups.start).catch(showError);</script>
 </body>
 </html>

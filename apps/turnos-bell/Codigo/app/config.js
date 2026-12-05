@@ -43,13 +43,36 @@ handlers['retire-role'] = role => {
   });
 };
 const scopeNote = () => '<p class="hint" style="margin-top:13px">La configuración pertenece a la semana del ' + E(C.fmt(w().key)) + '. Las semanas nuevas pueden heredarla.</p>';
+const selectionCount = n => n === 0 ? 'Ningún empleado seleccionado' : n === 1 ? '1 empleado seleccionado' : n + ' empleados seleccionados';
 function teamPage() {
   const x = w();
-  return head('Equipo y reglas', 'Gestiona los contratos y combina condiciones para cada persona.', btn('Reglas generales', 'personrules', 'layers') + btn('Añadir empleado', 'editperson', 'plus', 'primary', '', '', x.closed)) + '<section class="panel"><div class="scroll"><table class="data"><thead><tr><th>Empleado</th><th>Puesto</th><th>Contrato semanal</th><th>Reglas</th><th></th></tr></thead><tbody>' + x.team.map(p => {
+  const picker = x.closed ? '' : '<div class="panelhead"><span id="team-count" aria-live="polite">' + selectionCount(0) + '</span>' +
+    btn('Añadir regla a la selección', 'selection-rule', 'layers', '', '', '', true) + '</div>';
+  const selectAll = x.closed ? '' : '<th scope="col" class="team-check"><label><input type="checkbox" id="team-all" aria-label="Seleccionar todo el equipo" title="Seleccionar todo el equipo"></label></th>';
+  return head('Equipo y reglas', x.closed ? 'Consulta los contratos y las reglas de esta semana definitiva.' : 'Marca a varios empleados para añadirles la misma regla.', btn('Reglas generales', 'personrules', 'layers') + btn('Añadir empleado', 'editperson', 'plus', 'primary', '', '', x.closed)) +
+    '<section class="panel" id="team-selection">' + picker + '<div class="scroll"><table class="data"><thead><tr>' + selectAll + '<th>Empleado</th><th>Puesto</th><th>Contrato semanal</th><th>Reglas</th><th></th></tr></thead><tbody>' + x.team.map(p => {
     const r = x.rules.filter(r => r.person === p.id);
-    return '<tr><td>' + person(p) + '</td><td>' + E(p.role) + '</td><td>' + C.hours(p.contract) + ' h</td><td>' + btn(r.length + ' ' + (r.length === 1 ? 'regla' : 'reglas'), 'personrules', 'layers', 'small', p.id) + '</td><td>' + btn('Editar', 'editperson', 'edit', 'small', p.id, '', x.closed) + '</td></tr>'
+    const selectPerson = x.closed ? '' : '<td class="team-check"><label><input type="checkbox" name="team-person" value="' + E(p.id) + '" aria-label="Seleccionar a ' + E(p.name) + ', ' + E(p.role) + '"></label></td>';
+    return '<tr>' + selectPerson + '<td>' + person(p) + '</td><td>' + E(p.role) + '</td><td>' + C.hours(p.contract) + ' h</td><td>' + btn(r.length + ' ' + (r.length === 1 ? 'regla' : 'reglas'), 'personrules', 'layers', 'small', p.id) + '</td><td>' + btn('Editar', 'editperson', 'edit', 'small', p.id, '', x.closed) + '</td></tr>'
   }).join('') + '</tbody></table></div></section>' + scopeNote()
 }
+document.addEventListener('change', event => {
+  const input = event.target;
+  if (!input.matches('#team-all, #team-selection [name="team-person"]')) return;
+  const panel = input.closest('#team-selection');
+  const all = $('#team-all', panel);
+  const boxes = $$('[name="team-person"]', panel);
+  if (input === all) for (const box of boxes) box.checked = all.checked;
+  const count = boxes.filter(box => box.checked).length;
+  all.checked = count === boxes.length;
+  all.indeterminate = count > 0 && count < boxes.length;
+  $('#team-count', panel).textContent = selectionCount(count);
+  $('[data-do="selection-rule"]', panel).disabled = count === 0;
+});
+handlers['selection-rule'] = () => {
+  const ids = $$('#team-selection [name="team-person"]:checked').map(box => box.value);
+  if (ids.length) openRuleEditor(ids, '', true);
+};
 handlers.editperson = pid => {
   const week = w();
   if (week.closed)
@@ -98,34 +121,41 @@ handlers.personrules = (pid='') => {
   modal(pid ? 'Reglas de ' + person.name : 'Reglas generales', pid ? person.role + ' · ' + C.hours(person.contract) + ' h semanales' : 'Se aplican a cada persona de la plantilla, incluidas las nuevas incorporaciones.',
     personal + (!week.closed ? btn('Añadir regla', 'editrule', 'plus', 'primary', pid) : '') + inherited, '', null, {wide:true});
 };
-handlers.editrule = (pid, rid) => {
+handlers.editrule = (pid, rid) => openRuleEditor(pid ? [pid] : null, rid);
+function openRuleEditor(personIds, rid, fromSelection=false) {
   const week = w();
   if (week.closed)
     return;
-  const p = week.team.find(p => p.id === pid);
-  const listKey = pid ? 'rules' : 'teamRules';
-  const r = (week[listKey] || []).find(r => r.id === rid) || {
-    id: C.id(),
-    person: pid,
-    type: pid ? 'fixed' : 'offCount',
+  const selected = personIds && new Set(personIds);
+  const people = selected ? week.team.filter(p => selected.has(p.id)) : [];
+  if (selected && (!people.length || people.length !== selected.size)) return;
+  const pid = people[0]?.id || '';
+  const existing = (selected ? week.rules : week.teamRules || []).find(r => r.id === rid && (r.person || '') === pid);
+  if (rid && !existing) return;
+  const r = existing || {
+    type: selected ? 'fixed' : 'offCount',
     shift: week.shifts.find(s => s.kind === 'work').id,
     hard: true,
     days: [0, 1, 2, 3, 4, 5, 6],
     from: '',
     to: '',
     n: 2,
-    op: pid ? 'eq' : 'min'
+    op: selected ? 'eq' : 'min'
   };
   const scope = !r.from && !r.to ? 'always' : r.from === r.to ? 'date' : r.from === week.key && r.to === C.add(week.key, 6) ? 'week' : 'range';
   const body = field('Condición', sel('type', Object.entries(C.rnames), r.type)) + '<div id="rule-shift">' + field('Turno', sel('shift', week.shifts.map(s => [s.id, s.name]), r.shift)) + '</div><div id="rule-count" class="fields"><div id="rule-op">' + field('Cantidad', sel('op', [['eq', 'Exactamente'], ['min', 'Al menos'], ['max', 'Como máximo']], r.op)) + '</div>' + field('Número de días o turnos', inp('n', r.n ?? 2, 'number', 'min="0" max="7" step="1"')) + '</div><div class="fields">' + field('Prioridad', sel('hard', [['yes', 'Obligatoria'], ['no', 'Preferencia flexible']], r.hard ? 'yes' : 'no')) + field('Cuándo se aplica', sel('scope', [['always', 'Todas las semanas'], ['week', 'Solo esta semana'], ['date', 'Una fecha concreta'], ['range', 'Entre dos fechas']], scope)) + '</div><div id="rule-dates" class="fields"><div>' + field('Desde / fecha', inp('from', r.from || week.key, 'date')) + '</div><div id="rule-to">' + field('Hasta', inp('to', r.to || C.add(week.key, 6), 'date')) + '</div></div><div id="rule-days" class="gap6"><strong>Días de aplicación</strong><div class="daychecks">' + C.short.map((n, d) => '<label>' + inp('d' + d, '1', 'checkbox', (r.days.includes(d) ? 'checked ' : '') + 'aria-label="' + C.days[d] + '"') + '<span>' + n + '</span></label>').join('') + '</div></div><p class="note" id="rule-hint"></p><div id="rule-propagate">' + check('propagate', 'Actualizar también las semanas posteriores que ya estén abiertas', true) + '</div>';
-  modal(rid ? 'Editar regla' : 'Añadir regla', pid ? p.name : 'Toda la plantilla', body, 'Guardar regla', async f => {
+  const recipients = fromSelection ? '<div class="gap6"><ul class="rule-recipients" aria-label="Empleados que recibirán la regla">' +
+    people.map(p => '<li>' + E(p.name) + ' · ' + E(p.role) + '</li>').join('') +
+    '</ul><p class="hint">Después podrás editar la regla por separado en la ficha de cada persona.</p></div>' : '';
+  const applyLabel = 'Aplicar a ' + people.length + (people.length === 1 ? ' empleado' : ' empleados');
+  modal(fromSelection ? 'Añadir regla a la selección' : rid ? 'Editar regla' : 'Añadir regla',
+    fromSelection ? selectionCount(people.length) : pid ? people[0].name : 'Toda la plantilla',
+    recipients + body, fromSelection ? applyLabel : 'Guardar regla', async f => {
     const type = f.get('type'),
       scope = f.get('scope'),
       from = scope === 'always' ? '' : scope === 'week' ? week.key : f.get('from'),
       to = scope === 'always' ? '' : scope === 'date' ? from : scope === 'week' ? C.add(week.key, 6) : f.get('to');
     const data = {
-      id: r.id,
-      ...(pid ? {person:pid} : {}),
       type,
       hard: f.get('hard') === 'yes',
       days: scope === 'date' ? [0, 1, 2, 3, 4, 5, 6] : C.days.map((_, d) => d).filter(d => f.has('d' + d)),
@@ -142,28 +172,13 @@ handlers.editrule = (pid, rid) => {
       throw Error('Selecciona al menos un día.');
     if (from && to && to < from)
       throw Error('La fecha final debe ser igual o posterior a la inicial.');
-    await mutate(state => {
-      for (const x of state.weeks) {
-        const current = x.key === week.key;
-        if (!current && (!f.has('propagate') || scope === 'week' || x.key < week.key || x.closed || (pid && !x.team.some(person => person.id === pid))))
-          continue;
-        if (current && x.closed)
-          throw Error('Esta semana está cerrada.');
-        const list = x[listKey] || (x[listKey] = []);
-        const index = list.findIndex(q => q.id === data.id);
-        if (!current && data.to && data.to < x.key) {
-          if (index >= 0)
-            list.splice(index, 1);
-          continue
-        }
-        if (data.shift && !x.shifts.some(s => s.id === data.shift))
-          throw Error('El turno no existe en la semana del ' + C.fmt(x.key) + '. Puedes guardarlo solo en esta semana desmarcando la actualización de las posteriores.');
-        if (index >= 0)
-          list[index] = C.copy(data);
-        else
-          list.push(C.copy(data))
-      }
-    });
+    await mutate(state => C.saveRule(state.weeks, week.key, data, {
+      personIds, ruleId: rid, includeLater: scope !== 'week' && f.has('propagate')
+    }));
+    if (fromSelection) {
+      toast('Regla aplicada a ' + people.length + (people.length === 1 ? ' empleado' : ' empleados'));
+      return;
+    }
     handlers.personrules(pid);
     return false
   }, {
@@ -193,7 +208,7 @@ handlers.editrule = (pid, rid) => {
         $('#rule-dates').style.display = ['date', 'range'].includes(sc) ? '' : 'none';
         $('#rule-to').style.display = sc === 'range' ? '' : 'none';
         $('#rule-days').style.display = sc === 'date' ? 'none' : '';
-        $('#rule-propagate').style.display = sc !== 'week' && st.weeks.some(x => x.key > week.key && !x.closed && (!pid || x.team.some(q => q.id === pid))) ? '' : 'none';
+        $('#rule-propagate').style.display = sc !== 'week' && st.weeks.some(x => x.key > week.key && !x.closed && (!selected || x.team.some(q => selected.has(q.id)))) ? '' : 'none';
         form.elements.from.required = ['date', 'range'].includes(sc);
         form.elements.to.required = sc === 'range';
         form.elements.n.required = C.counts.includes(t);
@@ -204,7 +219,7 @@ handlers.editrule = (pid, rid) => {
       update()
     }
   })
-};
+}
 handlers.delrule = (pid, rid) => {
   const listKey = pid ? 'rules' : 'teamRules';
   const current = w(),

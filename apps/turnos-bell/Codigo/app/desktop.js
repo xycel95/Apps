@@ -78,7 +78,7 @@ const UpdateUI = (() => {
     toast('Turnos Bell '+APP_VERSION+' está lista.');
   }
   function start() {
-    if (location.protocol!=='file:' || location.hash==='#sin-actualizador') {
+    if (location.protocol!=='file:' || location.hash.startsWith('#sin-actualizador')) {
       modal('Actualizaciones','Turnos Bell '+APP_VERSION,
         '<p>Abre TurnosBell.exe para activar el actualizador local de Windows.</p><a href="'+downloadPage+'" target="_blank" rel="noopener">Ver las descargas en GitHub</a>');
       return;

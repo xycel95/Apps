@@ -1,4 +1,19 @@
-# Comprobaciones de Turnos Bell 1.2.0
+# Comprobaciones de Turnos Bell 1.3.0
+
+Se probó en WebKit la interfaz extraída del ejecutable. Las pruebas usaron datos ficticios, IndexedDB y archivos JSON escritos en disco. Un adaptador de prueba sustituyó el selector y los permisos de Edge. Un reloj controlado permitió comprobar el intervalo de 300 000 milisegundos.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Empleados seleccionados | Se marcaron dos de tres personas, con dos nombres iguales. Se comprobaron la selección de toda la tabla, la cancelación, la validación de días, las copias personales independientes y la propagación a otra semana. Pasaron 17 pruebas del modelo y del generador. |
+| Auto y manual | El archivo se creó al terminar el alta. El temporizador respetó el intervalo y guardó los mismos datos que el archivo local activo, incluidas las dos semanas, el evento, los contratos y las reglas. El botón manual actualizó el nombre modificado de un empleado. |
+| Varias tiendas | Se crearon dos restaurantes y se alternó entre sus archivos. Se comprobaron guardar antes de cambiar, cambiar sin actualizar la copia, cancelar y volver a abrir. Una escritura fallida mantuvo la tienda abierta y el JSON anterior intacto. |
+| Cambiar de ordenador | Un perfil vacío abrió una copia con dos semanas. Se probaron un archivo ilegible, la denegación del permiso, su recuperación y la elección de otra ubicación. |
+| Salida | Se recorrieron guardar, salir sin escribir y cancelar, también con un fallo de disco. Se verificó el retorno al horario desde la vista que abre la X. La prueba del proceso de escritorio usó ventanas y mensajes Win32 simulados. |
+| Actualización | La interfaz abrió una base creada con la 1.2.0 y la primera copia coincidió con los datos anteriores. El actualizador de esa versión recibió el ejecutable y manifiesto 1.3.0 en una prueba con servicios Windows y red simulados. Se comprobaron la descarga correcta, interrupción, alteración y fallo de activación. |
+
+Se verificaron el recurso de versión PE32+ x64, la interfaz incorporada, el ZIP, su guía y sus fuentes, las huellas SHA-256 y el canal de actualización. Queda pendiente comprobar el selector de archivos de Edge y el ciclo completo de cierre en Windows real. El ejecutable se distribuye sin firma Authenticode.
+
+## Comprobaciones de Turnos Bell 1.2.0
 
 El ejecutable para Windows x64 se compiló en Linux. Se verificaron el recurso de versión 1.2.0, el nombre Turnos Bell, la interfaz incorporada y la coincidencia del ejecutable con el ZIP y con el tamaño y SHA-256 del canal de actualización.
 
