@@ -2,9 +2,9 @@
   "schema": 1,
   "id": "turnos-bell",
   "name": "Turnos Bell",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "release_date": "2026-12-05",
-  "summary": "Planificador de cuadrantes con reglas por selección de empleados, copias completas automáticas y archivos independientes para cada restaurante.",
+  "summary": "Planificador de cuadrantes con mínimos por turno y día, cobertura continua del servicio, reglas de equipo y copias por restaurante.",
   "platforms": [
     "Windows 10 x64",
     "Windows 11 x64"
@@ -21,20 +21,20 @@
   "source_url": "https://github.com/xycel95/Apps/tree/turnos-bell/apps/turnos-bell/Codigo",
   "download": {
     "available": true,
-    "filename": "TurnosBell_1.3.0_Windows.zip",
-    "path": "apps/turnos-bell/descargas/TurnosBell_1.3.0_Windows.zip",
-    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/TurnosBell_1.3.0_Windows.zip",
-    "sha256": "98e4acc722fe4e1b24a4ee0ec36a7b8eba43d9bf763ddc74a12aa78b603d89c9",
-    "size_bytes": 255338,
+    "filename": "TurnosBell_1.4.0_Windows.zip",
+    "path": "apps/turnos-bell/descargas/TurnosBell_1.4.0_Windows.zip",
+    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/TurnosBell_1.4.0_Windows.zip",
+    "sha256": "f558ccadc2c5c07738ecf96b7553af33e659aedeaae297523f6467a08e944b7d",
+    "size_bytes": 266055,
     "integrity_url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/SHA256SUMS.txt"
   },
   "executable": {
     "available": true,
     "filename": "TurnosBell.exe",
-    "path": "apps/turnos-bell/descargas/versiones/1.3.0/TurnosBell.exe",
-    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/versiones/1.3.0/TurnosBell.exe",
-    "sha256": "5847420d3be6390f6b3a7ca09a94ba9cae5cbe66b8a2639018d00e738b4c3e04",
-    "size_bytes": 263680,
+    "path": "apps/turnos-bell/descargas/versiones/1.4.0/TurnosBell.exe",
+    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/versiones/1.4.0/TurnosBell.exe",
+    "sha256": "f2e86a734eaaa8452fc50d6e7be2bf794d601f609728ca7330d3f92411675daf",
+    "size_bytes": 280064,
     "integrity_url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/SHA256SUMS.txt"
   },
   "online_updates_configured": true,

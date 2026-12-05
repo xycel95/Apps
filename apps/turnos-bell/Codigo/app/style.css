@@ -872,6 +872,13 @@ small {
 .data .compact {
   width:65px
 }
+.coverage-table caption { color:var(--sub); text-align:left; padding:8px 11px; font-size:13px; }
+.coverage-table td, .coverage-table th, .coverage-inputs td { white-space:nowrap; }
+.coverage-table .pill { font-variant-numeric:tabular-nums; }
+.coverage-details { border-top:1px solid var(--line); padding:12px 16px; }
+.coverage-inputs input { width:4.2em; padding-inline:5px; }
+.coverage-inputs small { display:block; font-weight:normal; }
+#service-settings .hint { margin-block:8px; }
 
 .data .team-check {
   width: 42px;

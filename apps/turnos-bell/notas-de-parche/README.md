@@ -1,5 +1,12 @@
 # Notas de parche
 
+## 1.4.0 · 5 de diciembre de 2026
+
+- **Mínimos por turno** en el cuadrante y en Cobertura. Empieza con una persona por turno de trabajo cada día. Puedes cambiar cada cifra, dejar un turno opcional con 0 y añadir requisitos por puesto.
+- El generador reparte aperturas, intermedios y cierres y comprueba la presencia durante todo el servicio. Admite horarios distintos por día, turnos partidos y cierres tras la medianoche.
+- La propuesta muestra personal asignado y necesario por turno y día. Si falta un turno o hay horas sin personal, puedes guardar un borrador y revisar el detalle antes de marcarlo como definitivo.
+- Los borradores anteriores incorporan los mínimos iniciales en los turnos que carecían de configuración. Se respetan las cantidades ya indicadas, los bloqueos y los horarios definitivos anteriores.
+
 ## 1.3.0 · 5 de diciembre de 2026
 
 - **Equipo y reglas** permite marcar varios empleados y añadirles la misma regla en un solo paso. Cada persona recibe su propia copia y puede acumular más condiciones.

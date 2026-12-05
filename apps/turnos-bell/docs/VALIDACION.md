@@ -1,4 +1,18 @@
-# Comprobaciones de Turnos Bell 1.3.0
+# Comprobaciones de Turnos Bell 1.4.0
+
+Se reprodujo un horario con turnos vacíos en la 1.3.0 y se probó la corrección con el código incorporado al ejecutable de Windows.
+
+| Comprobación | Resultado |
+| --- | --- |
+| Mínimos de partida | Con cinco contratos de 40 horas, el generador asignó personal a apertura, intermedio y cierre los siete días sin horas extra. Se probaron veinte fechas de inicio para equipos de tres, cuatro, cinco y seis personas con los turnos iniciales. |
+| Cobertura real | Se comprobaron cantidades diferentes por día, mínimos por puesto, turnos opcionales con 0, horas fijas, turnos partidos, relevos, jornadas contiguas y cierres después de medianoche. Pasaron 23 pruebas del modelo y del generador. |
+| Interfaz | En WebKit se editaron las cifras y las horas, se generó una propuesta y se detectó una franja sin personal entre las 06:30 y las 07:30. Se probó aplicar el borrador, impedir su cierre, corregir la franja, guardar el definitivo y recuperar sus mínimos al reiniciar y al crear otra semana. |
+| Datos de la versión anterior | Se abrió una base de la 1.3.0 con tres intermedios el lunes. La nueva propuesta cubrió los tres turnos y respetó un bloqueo, el mínimo de cero del domingo y el definitivo de la semana anterior. |
+| Descarga | Se comprobaron el ejecutable PE32+ x64, la interfaz integrada, el contenido del ZIP y su guía, el tamaño, los SHA-256 y el canal. El actualizador de la 1.3.0 se probó con el ejecutable 1.4.0 y servicios de Windows y red simulados. |
+
+El recorrido gráfico se ejecutó en Linux con datos ficticios. La prueba de extremo a extremo con Edge en Windows real sigue pendiente.
+
+## Comprobaciones de Turnos Bell 1.3.0
 
 Se probó en WebKit la interfaz extraída del ejecutable. Las pruebas usaron datos ficticios, IndexedDB y archivos JSON escritos en disco. Un adaptador de prueba sustituyó el selector y los permisos de Edge. Un reloj controlado permitió comprobar el intervalo de 300 000 milisegundos.
 

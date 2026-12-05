@@ -2,13 +2,12 @@
 function solve(w, previous=null, following=null, progress=() => {}) {
   const normal = solveWeek({...w, allowOver:false}, previous, following,
     (label, value) => progress(label, w.allowOver ? Math.round(value * .55) : value));
-  if (!w.allowOver || (normal.plan && !normal.audit.gaps.length)) return normal;
+  if (!w.allowOver || (normal.plan && normal.audit.gaps.every(g => g.target.unreachable))) return normal;
   const withExtra = solveWeek(w, previous, following,
     (label, value) => progress('Revisando posibles horas extra · ' + label, 55 + Math.round(value * .45)));
   if (!normal.plan) return withExtra;
   if (!withExtra.plan) return normal;
-  const missing = result => result.audit.gaps.reduce((sum, gap) => sum + gap.missing, 0);
-  return missing(withExtra) < missing(normal) ? withExtra : normal;
+  return Core.compareDeficit(withExtra.audit.deficit, normal.audit.deficit) < 0 ? withExtra : normal;
 }
 function solveWeek(w, previous, following, progress) {
   const C = Core,
@@ -18,6 +17,9 @@ function solveWeek(w, previous, following, progress) {
     target = C.targets(w, previous, following);
   const dur = sh.map(C.minutes),
     ranges = sh.map(C.segments);
+  // En una alternativa personal cada objetivo se puede cubrir una vez como máximo.
+  const staffWeight = 1 + target.filter(t => t.kind === 'event').length;
+  const presenceWeight = (1 + target.filter(t => t.kind === 'base').length) * staffWeight;
   let seed = 2166136261;
   for (const c of w.key)
     seed = Math.imul(seed ^ c.charCodeAt(0), 16777619);
@@ -69,7 +71,7 @@ function solveWeek(w, previous, following, progress) {
       if (!ids.length)
         errors.push(p.name + ' · ' + C.days[d] + '. ' + [fixed?.lock ? 'Casilla bloqueada en ' + all[fixed.s].name : '', ...hard.map(r => C.ruleName(r, w))].filter(Boolean).join(' / ') + '.');
       soft.push(sh.map(s => flex.filter(r => !C.okDaily(r, s)).length));
-      hits.push(sh.map(s => target.flatMap((t, j) => C.covers(t, p, d, s) ? [j] : [])));
+      hits.push(sh.map((s,i) => target.flatMap((t, j) => C.covers(t, p, d, s, ranges[i]) ? [j] : [])));
     }
     if (opts.some(a => !a.length))
       continue;
@@ -215,7 +217,7 @@ function solveWeek(w, previous, following, progress) {
     };
   // Entre propuestas con igual cobertura se prioriza el menor exceso contractual.
   let best = null,
-    bestMissing = Infinity,
+    bestDeficit = null,
     bestExtra = Infinity,
     bestCost = Infinity;
   function alter(emp, pattern, used, sign) {
@@ -223,17 +225,32 @@ function solveWeek(w, previous, following, progress) {
       pattern.row.forEach((s, d) => emp.hits[d][s].forEach(t => used[t] += sign))
   }
   let sorted = [...avail].sort((a, b) => a.patterns.length - b.patterns.length);
-  for (let trial = 0; trial < 5; trial++) {
+  for (let trial = 0; trial <= 5; trial++) {
+    let seedRows = null;
+    if (trial === 5) {
+      if (bestDeficit.empty === target.filter(t => t.unreachable).length && !bestDeficit.staff) break;
+      progress('Buscando un reparto que cubra todos los turnos', 98);
+      seedRows = coverRequired(w, avail, target, dur);
+      if (!seedRows) break;
+    }
     progress('Ajustando cobertura y contratos', 48 + trial * 10);
     const used = target.map(t => t.external);
-    avail.forEach(e => e.chosen = null);
+    avail.forEach((e,i) => {
+      e.chosen = seedRows ? seedRows[i] : null;
+      alter(e,e.chosen,used,1);
+    });
     let order = trial === 0 ? [...sorted] : shuffle([...sorted]);
     for (let pass = 0; pass < 7; pass++) {
       let improved = false;
       for (const e of order) {
         const old = e.chosen;
         alter(e, old, used, -1);
-        const benefit = e.hits.map(opts => opts.map(js => js.reduce((n, j) => n + Number(used[j] < target[j].need), 0)));
+        const gain = target.map((t,j) => {
+          if (used[j] >= t.need) return 0;
+          const first = used[j] === 0 && C.firstPresence(t) ? presenceWeight : 0;
+          return first + (t.kind === 'base' ? staffWeight : t.kind === 'event' ? 1 : 0);
+        });
+        const benefit = e.hits.map(opts => opts.map(js => js.reduce((sum,j) => sum + gain[j], 0)));
         function value(a) {
           let score = 0;
           for (let d = 0; d < 7; d++)
@@ -261,11 +278,12 @@ function solveWeek(w, previous, following, progress) {
         break;
       order = shuffle([...order])
     }
-    const missing = used.reduce((n, u, j) => n + Math.max(0, target[j].need - u), 0);
+    const deficit = C.coverageDeficit(target,used);
+    const difference = bestDeficit ? C.compareDeficit(deficit,bestDeficit) : -1;
     const extra = avail.reduce((n, e) => n + e.chosen.extra, 0);
     const cost = avail.reduce((n, e) => n + e.chosen.cost, 0);
-    if (missing < bestMissing || (missing === bestMissing && (extra < bestExtra || (extra === bestExtra && cost < bestCost)))) {
-      bestMissing = missing;
+    if (difference < 0 || (difference === 0 && (extra < bestExtra || (extra === bestExtra && cost < bestCost)))) {
+      bestDeficit = deficit;
       bestExtra = extra;
       bestCost = cost;
       best = Object.fromEntries(avail.map(e => [e.p.id, e.chosen.row.map((i, d) => ({
@@ -273,7 +291,7 @@ function solveWeek(w, previous, following, progress) {
         lock: !!C.cell(w, e.p.id, d)?.lock
       }))]))
     }
-    if (!missing && !extra && !cost)
+    if (!deficit.empty && !deficit.staff && !deficit.event && !extra && !cost)
       break
   }
   const audit = C.audit({
@@ -289,4 +307,76 @@ function solveWeek(w, previous, following, progress) {
     plan: best,
     audit
   }
+}
+
+// Si un cambio individual no basta, se reservan turnos conjuntamente. Cada
+// reserva mantiene al menos una semana completa válida para esa persona.
+function coverRequired(week, employees, targets, durations) {
+  const shifts = new Map(week.shifts.map((s,i) => [s.id,i]));
+  const needs = Core.coverageNeeds(week), contractedMinutes = employees.reduce((sum,e) => sum + e.p.contract,0);
+  let requiredMinutes = 0;
+  for (let d=0; d<7; d++) {
+    let headcount = 0;
+    for (const [shift,index] of shifts) {
+      const rows = needs.filter(n => n.shift === shift);
+      const n = Core.requiredStaff(rows,d);
+      headcount += n;
+      requiredMinutes += n * durations[index];
+    }
+    if (headcount > employees.length) return null;
+  }
+  if (!week.allowOver && requiredMinutes > contractedMinutes) return null;
+  const used = targets.map(t => t.external);
+  const choices = targets.map(() => []);
+  const domains = employees.map(e => e.patterns);
+  const caches = employees.map(() => new Map());
+  const booked = employees.map(() => Array(7).fill(-1));
+  employees.forEach((e,p) => e.hits.forEach((day,d) => day.forEach((hits,s) => {
+    for (const t of hits) if (targets[t].kind !== 'event') choices[t].push({p,d,s});
+  })));
+  function possible(p,d,s) {
+    const key = d * shifts.size + s;
+    if (!caches[p].has(key)) caches[p].set(key, domains[p].some(row => row.row[d] === s));
+    return caches[p].get(key);
+  }
+  let attempts = 0;
+  const deadline = performance.now() + 1500;
+  function search() {
+    if (++attempts > 2500 || performance.now() > deadline) return null;
+    let options = null, slack = Infinity;
+    for (let t=0; t<targets.length; t++) {
+      const remaining = targets[t].need - used[t];
+      if (remaining <= 0 || targets[t].kind === 'event' || targets[t].unreachable) continue;
+      const available = choices[t].filter(({p,d,s}) => booked[p][d] < 0 && possible(p,d,s));
+      const spare = new Set(available.map(a => a.p)).size - remaining;
+      if (spare < 0) return null;
+      if (spare < slack || (spare === slack && available.length < options.length)) {
+        slack = spare;
+        options = available;
+      }
+    }
+    if (!options) return domains.map(rows => rows.reduce((best,row) =>
+      row.extra < best.extra || (row.extra === best.extra && row.cost < best.cost) ? row : best));
+    function rank({p,d,s}) {
+      const hits = employees[p].hits[d][s].filter(t => targets[t].kind !== 'event' && used[t] < targets[t].need).length;
+      return hits*3 + Number(booked[p][d-1] === s) + Number(booked[p][d+1] === s);
+    }
+    options.sort((a,b) => rank(b) - rank(a));
+    for (const {p,d,s} of options) {
+      if (attempts > 2500 || performance.now() > deadline) break;
+      const before = domains[p], cache = caches[p], hits = employees[p].hits[d][s];
+      domains[p] = before.filter(row => row.row[d] === s);
+      caches[p] = new Map();
+      booked[p][d] = s;
+      for (const t of hits) used[t]++;
+      const complete = search();
+      if (complete) return complete;
+      for (const t of hits) used[t]--;
+      booked[p][d] = -1;
+      domains[p] = before;
+      caches[p] = cache;
+    }
+    return null;
+  }
+  return search();
 }

@@ -185,6 +185,7 @@ const Core = (() => {
       rules: [],
       teamRules: [],
       needs: [],
+      serviceHours: Array(7).fill(null),
       events: [],
       plan: {},
       rest: 720,
@@ -195,6 +196,7 @@ const Core = (() => {
     const w = copy(src);
     w.key = key;
     w.closed = false;
+    w.serviceHours ??= Array(7).fill(null);
     w.events = [];
     w.rules = w.rules.filter(r => !r.to || r.to >= key);
     w.teamRules = (w.teamRules || []).filter(r => !r.to || r.to >= key);
@@ -358,82 +360,103 @@ const Core = (() => {
     }
     return Infinity
   }
+  // Los definitivos anteriores a 1.4 conservan los mínimos con los que se cerraron.
+  const dailyCoverage = week => !!week.serviceHours || !week.closed;
+  function coverageNeeds(week) {
+    if (!dailyCoverage(week)) return week.needs;
+    const explicit = new Set(week.needs.filter(n => !n.role).map(n => n.shift));
+    const defaults = week.shifts.filter(s => s.kind === 'work' && !explicit.has(s.id));
+    return [...week.needs, ...defaults.map(s => ({shift:s.id, role:'', counts:Array(7).fill(1)}))];
+  }
+  function requiredStaff(rows, day, role='') {
+    const minimum = rows.find(n => n.role === role)?.counts[day] || 0;
+    if (role) return minimum;
+    return Math.max(minimum, rows.reduce((sum,n) => sum + (n.role ? n.counts[day] : 0), 0));
+  }
+  function serviceRange(week, day, needs=coverageNeeds(week)) {
+    if (!dailyCoverage(week)) return null;
+    const custom = week.serviceHours?.[day];
+    if (custom) {
+      const a = clock(custom.start), b = clock(custom.end);
+      return [a, b > a ? b : b + 1440];
+    }
+    const required = new Set(needs.filter(n => n.counts[day] > 0).map(n => n.shift));
+    const spans = week.shifts.filter(s => required.has(s.id)).flatMap(segments);
+    if (!spans.length) return null;
+    return [Math.min(...spans.map(z => z[0])), Math.max(...spans.map(z => z[1]))];
+  }
+  const serviceTime = minutes => hm(minutes) + (minutes >= 1440 ? ' (+' + Math.floor(minutes / 1440) + ')' : '');
+  const serviceGap = t => days[t.d] + ' · Sin personal de ' + serviceTime(t.a - t.d * 1440) + ' a ' + serviceTime(t.b - t.d * 1440) +
+    (t.unreachable ? '. Ningún turno de esta semana cubre esa franja.' : '.');
   function targets(w, prev, next) {
-    const res = [];
-    for (const n of w.needs) {
-      const sh = w.shifts.find(s => s.id === n.shift);
-      for (let d = 0; d < 7; d++)
-        if (n.counts[d])
-          res.push({
-            kind: 'base',
-            d,
-            shift: n.shift,
-            role: n.role,
-            need: n.counts[d],
-            external: 0,
-            label: days[d] + ' · ' + sh.name + (n.role ? ' · ' + n.role : '')
-          })
+    const res = [], needs = coverageNeeds(w), shifts = shiftMap(w);
+    for (const n of needs) {
+      for (let d = 0; d < 7; d++) if (n.counts[d]) res.push({
+        kind:'base', d, shift:n.shift, role:n.role, need:n.counts[d], external:0,
+        label:days[d] + ' · ' + shifts[n.shift].name + (n.role ? ' · ' + n.role : '')
+      });
     }
-    const adjacentEvents = [...(prev?.events || []).filter(e => e.date === add(w.key, -1) && clock(e.end) < clock(e.start)), ...(next?.events || []).filter(e => e.date === add(w.key, 7))];
-    const lastReach = Math.max(7 * 1440, ...w.shifts.flatMap(s => segments(s).map(z => 6 * 1440 + z[1])));
-    for (const e of [...w.events, ...adjacentEvents]) {
+    const cuts = new Set(), external = [], localSpans = [];
+    for (let day = -1; day <= 7; day++) {
+      const week = day === -1 ? prev : day === 7 ? next : w;
+      if (!week) continue;
+      const offset = day * 1440, local = (day + 7) % 7;
+      const slots = new Map(week.shifts.map(s => [s.id, segments(s).map(([a,b]) => [offset + a, offset + b])]));
+      for (const spans of slots.values()) for (const [a,b] of spans) {
+        cuts.add(a); cuts.add(b);
+        if (week === w) localSpans.push([a,b]);
+      }
+      if (week !== w) for (const p of week.team) {
+        for (const [a,b] of slots.get(cell(week,p.id,local)?.s) || []) external.push({a,b,role:p.role});
+      }
+    }
+    const boundaries = [...cuts].sort((a,b) => a - b);
+    function addPeriod(start, end, target) {
+      if (start >= end || !target.need) return;
+      const points = [start, ...boundaries.filter(value => value > start && value < end), end];
+      for (let i=1; i<points.length; i++) {
+        const a = points[i-1], b = points[i];
+        const present = external.filter(p => p.a <= a && p.b >= b && (!target.role || p.role === target.role)).length;
+        let label = target.label;
+        if (target.kind === 'event') label += ' · ' + days[(Math.floor(a / 1440) % 7 + 7) % 7] + ' ' + hm(a) + '–' + hm(b) + (target.role ? ' · ' + target.role : '');
+        const unreachable = target.kind === 'service' && !present && !localSpans.some(([x,y]) => x <= a && y >= b);
+        res.push({...target, a, b, label, external:present, unreachable});
+      }
+    }
+    for (let d=0; d<7; d++) {
+      const range = serviceRange(w,d,needs);
+      if (range) addPeriod(d*1440 + range[0], d*1440 + range[1], {kind:'service', d, role:'', need:1});
+    }
+    const adjacent = [...(prev?.events || []).filter(e => e.date === add(w.key,-1) && clock(e.end) < clock(e.start)), ...(next?.events || []).filter(e => e.date === add(w.key,7))];
+    const lastReach = Math.max(7*1440, ...w.shifts.flatMap(s => segments(s).map(z => 6*1440 + z[1])));
+    for (const e of [...w.events, ...adjacent]) {
       const d = Math.round((date(e.date) - date(w.key)) / 86400000);
-      let start = d * 1440 + clock(e.start),
-        end = d * 1440 + clock(e.end);
-      if (end <= start)
-        end += 1440;
-      if (d < 0)
-        start = 0;
-      if (d >= 7)
-        end = Math.min(end, lastReach);
-      if (start >= end)
-        continue;
-      const cuts = new Set([start, end]);
-      const ext = [];
-      for (let day = -1; day <= 7; day++) {
-        const ww = day === -1 ? prev : day === 7 ? next : w;
-        if (!ww)
-          continue;
-        const local = (day + 7) % 7;
-        for (const s of ww.shifts)
-          for (const [a, b] of segments(s))
-            for (const t of [day * 1440 + a, day * 1440 + b])
-              if (t > start && t < end)
-                cuts.add(t);
-        if (ww !== w)
-          for (const p of ww.team) {
-            if (e.role && p.role !== e.role)
-              continue;
-            const s = ww.shifts.find(s => s.id === cell(ww, p.id, local)?.s);
-            for (const [a, b] of segments(s))
-              ext.push([day * 1440 + a, day * 1440 + b])
-          }
-      }
-      const points = [...cuts].sort((a, b) => a - b);
-      for (let i = 0; i < points.length - 1; i++) {
-        const a = points[i],
-          b = points[i + 1];
-        res.push({
-          kind: 'event',
-          id: e.id,
-          role: e.role,
-          need: e.target,
-          a,
-          b,
-          external: ext.filter(([x, y]) => x <= a && y >= b).length,
-          label: e.name + ' · ' + days[((Math.floor(a / 1440) % 7) + 7) % 7] + ' ' + hm(a) + '–' + hm(b) + (e.role ? ' · ' + e.role : '')
-        })
-      }
+      const a = d*1440 + clock(e.start);
+      let b = d*1440 + clock(e.end);
+      if (b <= a) b += 1440;
+      addPeriod(Math.max(0,a), d >= 7 ? Math.min(b,lastReach) : b, {kind:'event',id:e.id,role:e.role,need:e.target,label:e.name});
     }
-    return res
+    return res;
   }
-  function covers(t, p, d, s) {
-    if (!s || s.kind !== 'work' || (t.role && t.role !== p.role))
-      return false;
-    if (t.kind === 'base')
-      return t.d === d && t.shift === s.id;
-    return segments(s).some(([a, b]) => d * 1440 + a <= t.a && d * 1440 + b >= t.b)
+  function covers(t, p, d, s, parts) {
+    if (!s || s.kind !== 'work' || (t.role && t.role !== p.role)) return false;
+    if (t.kind === 'base') return t.d === d && t.shift === s.id;
+    return (parts || segments(s)).some(([a,b]) => d*1440 + a <= t.a && d*1440 + b >= t.b);
   }
+  // Primero se cubren los turnos vacíos y el horario de servicio. Después, la dotación y los refuerzos.
+  const firstPresence = t => t.kind === 'service' || (t.kind === 'base' && !t.role);
+  function coverageDeficit(targets, used) {
+    const result = {empty:0, staff:0, event:0};
+    targets.forEach((t,i) => {
+      const missing = Math.max(0, t.need - used[i]);
+      if (!missing) return;
+      if (!used[i] && firstPresence(t)) result.empty++;
+      if (t.kind === 'base') result.staff += missing;
+      if (t.kind === 'event') result.event += missing;
+    });
+    return result;
+  }
+  const compareDeficit = (a,b) => a.empty - b.empty || a.staff - b.staff || a.event - b.event;
   function forecast(w, dt, start, end, role='') {
     const d = Math.round((date(dt) - date(w.key)) / 86400000);
     if (d < 0 || d > 6 || !isTime(start) || !isTime(end))
@@ -444,11 +467,16 @@ const Core = (() => {
       b += 1440;
     const byTime = new Map();
     const points = new Set([a]);
-    let slots = [];
-    for (let day = Math.max(0, d - 1); day <= Math.min(6, d + 1); day++)
+    const slots = [], needs = coverageNeeds(w), service = [];
+    for (let day = Math.max(0, d - 1); day <= Math.min(6, d + 1); day++) {
+      const range = !role && serviceRange(w,day,needs);
+      if (range) {
+        const start = day*1440 + range[0], end = day*1440 + range[1];
+        if (start < b && end > a) { service.push([start,end]); points.add(Math.max(start,a)); }
+      }
       for (const s of w.shifts) {
-        const req = w.needs.filter(n => n.shift === s.id);
-        const n = role ? (req.find(n => n.role === role)?.counts[day] || 0) : Math.max(req.find(n => !n.role)?.counts[day] || 0, req.filter(n => n.role).reduce((v, n) => v + n.counts[day], 0));
+        const req = needs.filter(n => n.shift === s.id);
+        const n = requiredStaff(req,day,role);
         for (const [x, y] of segments(s)) {
           const u = day * 1440 + x,
             v = day * 1440 + y;
@@ -461,8 +489,11 @@ const Core = (() => {
           }
         }
       }
-    for (const t of points)
-      byTime.set(t, slots.filter(([x, y]) => x <= t && t < y).reduce((acc, q) => acc + q[2], 0));
+    }
+    for (const t of points) {
+      const total = slots.filter(([x,y]) => x <= t && t < y).reduce((sum,q) => sum + q[2], 0);
+      byTime.set(t, Math.max(total, Number(service.some(([x,y]) => x <= t && t < y))));
+    }
     return Math.max(0, ...byTime.values())
   }
   function audit(w, prev=null, next=null) {
@@ -510,7 +541,7 @@ const Core = (() => {
           last = d * 1440 + parts.at(-1)[1]
         }
         ts.forEach((t, i) => {
-          if (covers(t, p, d, s))
+          if (covers(t, p, d, s, parts))
             actual[i]++
         })
       }
@@ -548,18 +579,23 @@ const Core = (() => {
         })
     }
     const gaps = [];
-    ts.forEach((t, i) => {
-      if (actual[i] < t.need)
-        gaps.push({
-          kind: 'gap',
-          missing: t.need - actual[i],
-          text: t.label + ' · ' + actual[i] + ' de ' + t.need + ' personas.',
-          target: t
-        })
+    ts.forEach((t,i) => {
+      const missing = t.need - actual[i];
+      if (missing <= 0) return;
+      const previous = gaps.at(-1);
+      if (t.kind === 'service' && previous?.target.kind === 'service' && previous.target.d === t.d && previous.target.b === t.a && previous.target.unreachable === t.unreachable) {
+        previous.target.b = t.b;
+        previous.text = serviceGap(previous.target);
+        return;
+      }
+      const text = t.kind === 'service' ? serviceGap(t) : t.label + ' · ' + actual[i] + ' de ' + t.need +
+        (missing === 1 ? ' (falta 1 persona).' : ' (faltan ' + missing + ' personas).');
+      gaps.push({kind:'gap', missing, text, target:{...t}});
     });
     return {
       issues,
       gaps,
+      deficit:coverageDeficit(ts,actual),
       blank,
       assigned,
       contract,
@@ -614,6 +650,8 @@ const Core = (() => {
       chk(new Set(w.needs.map(n => JSON.stringify([n.shift, n.role]))).size === w.needs.length, 'Mínimo de cobertura duplicado.');
       for (const n of w.needs)
         chk(ident(n.id) && sm[n.shift]?.kind === 'work' && typeof n.role === 'string' && n.role.length <= 160 && Array.isArray(n.counts) && n.counts.length === 7 && n.counts.every(c => int(c, 0, 9999)), 'Necesidad de cobertura.');
+      if (w.serviceHours !== undefined) chk(Array.isArray(w.serviceHours) && w.serviceHours.length === 7 &&
+        w.serviceHours.every(day => day === null || (day && isTime(day.start) && isTime(day.end))), 'Horario de servicio de la semana.');
       for (const e of w.events)
         chk(ident(e.id) && name(e.name) && validDate(e.date) && monday(e.date) === w.key && isTime(e.start) && isTime(e.end) && e.start !== e.end && typeof e.role === 'string' && e.role.length <= 160 && int(e.target, 0, 9999) && int(e.base, 0, 9999) && Number.isFinite(e.pct) && e.pct >= -100 && e.pct <= 1000, 'Evento o previsión.');
     }
@@ -663,6 +701,7 @@ const Core = (() => {
     nearby,
     previousBoundary,
     nextBoundary,
+    coverageNeeds, requiredStaff, serviceRange, serviceTime, firstPresence, coverageDeficit, compareDeficit,
     targets,
     covers,
     forecast,

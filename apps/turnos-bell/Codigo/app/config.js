@@ -272,6 +272,7 @@ handlers.editshift = sid => {
         credit: kind === 'work' ? 0 : Math.round(60 * Number(f.get('credit')))
       };
     const apply = x => {
+      if (kind !== 'work') x.needs = x.needs.filter(n => n.shift !== s.id || n.counts.some(count => count > 0));
       if (old)
         x.shifts[x.shifts.findIndex(q => q.id === s.id)] = snew;
       else
@@ -324,18 +325,101 @@ handlers.editshift = sid => {
 handlers.delshift = sid => {
   const week = w(),
     s = week.shifts.find(s => s.id === sid);
-  if ([...week.rules, ...(week.teamRules || [])].some(r => r.shift === sid) || week.needs.some(n => n.shift === sid) || Object.values(week.plan).some(row => row.some(c => c?.s === sid)))
+  if ([...week.rules, ...(week.teamRules || [])].some(r => r.shift === sid) || week.needs.some(n => n.shift === sid && n.counts.some(count => count > 0)) || Object.values(week.plan).some(row => row.some(c => c?.s === sid)))
     return message('El turno está en uso', 'Cambia antes las casillas, reglas o mínimos que utilizan «' + s.name + '» en esta semana.');
   modal('Eliminar ' + s.name, '', '<p>Se quitará de los tipos de turno de esta semana.</p>', 'Eliminar turno', () => edit(x => {
+    x.needs = x.needs.filter(n => n.shift !== sid);
     x.shifts = x.shifts.filter(s => s.id !== sid)
   }))
 };
-function coveragePage() {
-  const week = w(),
-    sm = C.shiftMap(week);
-  const rows = week.needs.map(n => '<tr><td><strong>' + E(sm[n.shift].name) + '</strong></td><td>' + E(n.role || 'Todo el equipo') + '</td>' + n.counts.map(c => '<td>' + c + '</td>').join('') + '<td>' + (!week.closed ? ib('Editar mínimo', 'editneed', 'edit', n.id) : '') + '</td></tr>').join('');
-  return head('Cobertura', 'Indica cuántas personas necesita el restaurante en cada turno.', btn('Añadir mínimo', 'editneed', 'plus', 'primary', '', '', week.closed)) + '<section class="panel"><div class="panelhead"><h2>Personal mínimo por turno</h2></div>' + (rows ? '<div class="scroll"><table class="data"><tr><th>Turno</th><th>Puesto</th>' + C.short.map((d, i) => '<th title="' + C.days[i] + '">' + d + '</th>').join('') + '<th></th></tr>' + rows + '</table></div>' : empty('layers', 'Define la cobertura habitual', 'Puedes fijar un mínimo para todo el equipo y otros por puesto.')) + '</section><p class="hint" style="margin:10px 0 18px">Los mínimos por puesto cuentan dentro del total del turno. Los eventos añaden un objetivo de presencia por franja horaria.</p><section class="box spread"><div class="gap6"><h2>Descanso y contrato</h2><p class="sub">' + C.hours(week.rest) + ' h mínimas entre jornadas · ' + (week.allowOver ? 'Horas extra solo como último recurso' : 'Contrato como máximo') + '</p></div>' + btn('Configurar', 'limits', 'filter', '', '', '', week.closed) + '</section>' + scopeNote()
+const dayHeaders = () => C.days.map(day => '<th scope="col" title="' + day + '">' + day.slice(0,3) + '</th>').join('');
+function coverageTable(week, plan=week.plan) {
+  const needs = C.coverageNeeds(week), work = week.shifts.filter(s => s.kind === 'work');
+  const counts = new Map(work.map(s => [s.id, Array.from({length:7}, () => new Map())]));
+  for (const p of week.team) for (let d=0; d<7; d++) {
+    const group = counts.get(plan[p.id]?.[d]?.s)?.[d];
+    if (group) { group.set('',(group.get('') || 0) + 1); group.set(p.role,(group.get(p.role) || 0) + 1); }
+  }
+  function row(shift, role, minima) {
+    return '<tr><th scope="row">' + E(role ? shift.name + ' · ' + role : shift.name) + '</th>' + minima.map((min,d) => {
+      const have = counts.get(shift.id)[d].get(role) || 0;
+      const description = C.days[d] + ' · ' + shift.name + (role ? ' · ' + role : '') + ' · ' + have + ' asignados de ' + min + ' requeridos';
+      return '<td><span class="pill ' + (have < min ? 'amber' : min ? 'green' : 'neutral') + '" title="' + E(description) + '" aria-label="' + E(description) + '">' + have + ' / ' + min + '</span></td>';
+    }).join('') + '</tr>';
+  }
+  const rows = work.map(shift => {
+    const own = needs.filter(n => n.shift === shift.id), roles = own.filter(n => n.role);
+    const total = C.days.map((_,d) => C.requiredStaff(own,d));
+    return row(shift,'',total) + roles.map(n => row(shift,n.role,n.counts)).join('');
+  }).join('');
+  const service = week.serviceHours || !week.closed ? '<tr><th scope="row">Horario de servicio</th>' + C.days.map((_,d) => {
+    const range = C.serviceRange(week,d,needs);
+    return '<td>' + (range ? C.serviceTime(range[0]) + '–' + C.serviceTime(range[1]) : '—') + '</td>';
+  }).join('') + '</tr>' : '';
+  return '<div class="scroll"><table class="data coverage-table"><caption>Personas asignadas / mínimo necesario</caption><thead><tr><th scope="col">Turno</th>' + dayHeaders() + '</tr></thead><tbody>' + rows + service + '</tbody></table></div>';
 }
+function coveragePage() {
+  const week = w(), sm = C.shiftMap(week);
+  const roles = week.needs.filter(n => n.role);
+  const rows = roles.map(n => '<tr><th scope="row">' + E(sm[n.shift].name) + '</th><td>' + E(n.role) + '</td>' + n.counts.map(c => '<td>' + c + '</td>').join('') + '<td>' + (!week.closed ? ib('Editar mínimo', 'editneed', 'edit', n.id) : '') + '</td></tr>').join('');
+  return head('Cobertura', 'Revisa cuántas personas hay en cada turno y si el restaurante queda atendido durante todo el servicio.',
+    btn('Mínimos por turno', 'coverage-minima', 'edit', 'primary', '', '', week.closed)) +
+    '<div class="stack"><section class="panel"><div class="panelhead"><h2>Cobertura por día</h2></div>' + coverageTable(week) + '</section>' +
+    '<section class="panel"><div class="panelhead"><div><h2>Mínimos por puesto</h2><p class="hint">Las personas de cada puesto cuentan dentro del total del turno.</p></div>' + btn('Añadir mínimo por puesto','editneed','plus','','','puesto',week.closed) + '</div>' +
+    (rows ? '<div class="scroll"><table class="data"><thead><tr><th>Turno</th><th>Puesto</th>' + dayHeaders() + '<th></th></tr></thead><tbody>' + rows + '</tbody></table></div>' : '') + '</section>' +
+    '<section class="box spread"><div class="gap6"><h2>Descanso y contrato</h2><p class="sub">' + C.hours(week.rest) + ' h mínimas entre jornadas · ' + (week.allowOver ? 'Horas extra solo como último recurso' : 'Contrato como máximo') + '</p></div>' + btn('Configurar', 'limits', 'filter', '', '', '', week.closed) + '</section></div>' + scopeNote();
+}
+handlers['coverage-minima'] = () => {
+  const week = w();
+  if (week.closed) return;
+  const needs = C.coverageNeeds(week), work = week.shifts.filter(s => s.kind === 'work');
+  const inputName = (shift,d) => 'min-' + shift.id + '-' + d;
+  const rows = work.map(shift => {
+    const n = needs.find(n => n.shift === shift.id && !n.role);
+    return '<tr><th scope="row">' + E(shift.name) + '<small>' + E(C.times(shift)) + '</small></th>' + C.days.map((day,d) => '<td>' +
+      inp(inputName(shift,d),n.counts[d],'number','min="0" max="9999" step="1" required aria-label="' + E(day + ' · ' + shift.name) + '"') + '</td>').join('') + '</tr>';
+  }).join('');
+  const hoursRows = C.days.map((day,d) => {
+    const own = week.serviceHours?.[d], range = C.serviceRange(week,d,needs);
+    const time = (key,label,index) => inp(key+d,own?.[key] || (range ? C.hm(range[index]) : ''),'time','aria-label="' + day + ' · ' + label + '"');
+    return '<tr><th scope="row">' + day + '</th><td>' + inp('custom'+d,'1','checkbox',(own ? 'checked ' : '') + 'aria-label="Personalizar el horario del ' + day.toLowerCase() + '"') + '</td><td>' + time('start','Inicio',0) + '</td><td>' + time('end','Fin',1) + '</td></tr>';
+  }).join('');
+  const body = '<p>Indica el mínimo de personas de cada turno. Pon 0 los días en que ese turno sea opcional.</p>' +
+    '<div class="scroll"><table class="data coverage-inputs"><thead><tr><th>Turno</th>' + dayHeaders() + '</tr></thead><tbody>' + rows + '</tbody></table></div>' +
+    '<details id="service-settings"><summary>Horario de servicio por día</summary><p class="hint">Se comprueba que haya alguien desde el inicio del primer turno requerido hasta el final del último. Puedes fijar otras horas para cada día. Un fin anterior al inicio cae al día siguiente. Si coinciden, se cubren 24 horas.</p>' +
+    '<div class="scroll"><table class="data"><thead><tr><th>Día</th><th>Personalizar</th><th>Desde</th><th>Hasta</th></tr></thead><tbody>' + hoursRows + '</tbody></table></div></details>';
+  modal('Mínimos por turno', C.span(week.key), body, 'Guardar mínimos', async f => {
+    await edit(x => {
+      for (const shift of work) {
+        const counts = C.days.map((_,d) => Number(f.get(inputName(shift,d))));
+        const row = x.needs.find(n => n.shift === shift.id && !n.role);
+        if (row) row.counts = counts;
+        else if (counts.some(n => n !== 1)) x.needs.push({id:C.id(), shift:shift.id, role:'', counts});
+      }
+      x.serviceHours = C.days.map((_,d) => f.has('custom'+d) ? {start:f.get('start'+d),end:f.get('end'+d)} : null);
+    });
+    toast('Mínimos y horario de servicio guardados');
+  }, {wide:true, setup(form) {
+    const fields = form.elements;
+    function updateHours() {
+      const general = work.map(shift => ({shift:shift.id,role:'',counts:C.days.map((_,d) => Number(fields[inputName(shift,d)].value))}));
+      const draftNeeds = [...general,...needs.filter(n => n.role)];
+      const autoWeek = {...week, serviceHours:Array(7).fill(null)};
+      C.days.forEach((_,d) => {
+        const own = fields['custom'+d].checked, range = C.serviceRange(autoWeek,d,draftNeeds);
+        for (const [i,key] of ['start','end'].entries()) {
+          const time = fields[key+d];
+          time.disabled = !own; time.required = own;
+          if (!own) time.value = range ? C.hm(range[i]) : '';
+        }
+      });
+    }
+    form.addEventListener('input',updateHours);
+    form.addEventListener('change',updateHours);
+    form.addEventListener('invalid', event => {if (event.target.closest('#service-settings')) $('#service-settings').open = true;},true);
+    updateHours();
+  }});
+};
 handlers.limits = () => {
   const week = w();
   modal('Descanso y contrato', 'Ajustes del generador para esta semana.', field('Descanso mínimo entre jornadas (horas)', inp('rest', week.rest / 60, 'number', 'min="0" max="24" step="any" required')) + check('over', 'Permitir horas extra si faltan personas para cubrir los mínimos o lo exige una regla obligatoria o una casilla bloqueada', week.allowOver), 'Guardar ajustes', f => edit(x => {
@@ -343,17 +427,17 @@ handlers.limits = () => {
     x.allowOver = f.has('over')
   }))
 };
-handlers.editneed = nid => {
+handlers.editneed = (nid, preset) => {
   const week = w();
   if (week.closed)
     return;
   const n = week.needs.find(n => n.id === nid) || {
     id: C.id(),
     shift: week.shifts.find(s => s.kind === 'work').id,
-    role: '',
+    role: preset === 'puesto' ? st.roles[0] : '',
     counts: Array(7).fill(1)
   };
-  modal(nid ? 'Editar mínimo' : 'Añadir mínimo', 'Número de personas que deben cubrir el turno cada día.', '<div class="fields">' + field('Turno', sel('shift', week.shifts.filter(s => s.kind === 'work').map(s => [s.id, s.name]), n.shift)) + field('Puesto', roleSelect('role', n.role, st.roles, true)) + '</div><div class="fields three">' + C.days.map((day, d) => field(day, inp('d' + d, n.counts[d], 'number', 'min="0" max="9999" step="1" required'))).join('') + '</div>', 'Guardar mínimo', f => edit(x => {
+  modal(nid ? 'Editar mínimo' : 'Añadir mínimo', 'Número de personas que deben cubrir el turno cada día.', '<div class="fields">' + field('Turno', sel('shift', week.shifts.filter(s => s.kind === 'work').map(s => [s.id, s.name]), n.shift)) + field('Puesto', roleSelect('role', n.role, st.roles, preset !== 'puesto')) + '</div><div class="fields three">' + C.days.map((day, d) => field(day, inp('d' + d, n.counts[d], 'number', 'min="0" max="9999" step="1" required'))).join('') + '</div>', 'Guardar mínimo', f => edit(x => {
     const obj = {
       id: n.id,
       shift: f.get('shift'),

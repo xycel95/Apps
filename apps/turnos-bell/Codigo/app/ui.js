@@ -515,8 +515,8 @@ function metric(label, value, sub, icon, action, a='') {
   return '<button type="button" class="kpi" data-do="' + action + '" data-a="' + a + '"><span class="kpih">' + ic(icon) + E(label) + '</span><strong>' + E(value) + '</strong><small>' + E(sub) + '</small></button>'
 }
 function issueList(a, withHours=true) {
-  const groups = [['Reglas obligatorias', a.issues.filter(i => i.kind === 'hard')], ['Cobertura pendiente', a.gaps], ['Preferencias pendientes', a.issues.filter(i => i.kind === 'soft')], ['Diferencias de contrato', withHours ? a.issues.filter(i => i.kind === 'hours') : []]];
-  return '<div class="issues">' + (!a.nTargets ? '<p class="note">Aún no hay mínimos de personal. Puedes definirlos en Cobertura.</p>' : '') + (a.blank ? '<p class="note">' + a.blank + ' casillas pendientes de asignar.</p>' : '') + groups.filter(g => g[1].length).map(([name, arr]) => '<h3>' + E(name) + '</h3><ul>' + arr.map(x => '<li>' + E(x.text) + '</li>').join('') + '</ul>').join('') + (!a.blank && !groups.some(g => g[1].length) ? '<p class="note">Todas las comprobaciones de esta semana están cubiertas.</p>' : '') + '</div>'
+  const groups = [['Cobertura pendiente', a.gaps.filter(g => g.target.kind !== 'event')], ['Refuerzos pendientes de eventos', a.gaps.filter(g => g.target.kind === 'event')], ['Reglas obligatorias', a.issues.filter(i => i.kind === 'hard')], ['Preferencias pendientes', a.issues.filter(i => i.kind === 'soft')], ['Diferencias de contrato', withHours ? a.issues.filter(i => i.kind === 'hours') : []]];
+  return '<div class="issues">' + (!a.nTargets ? '<p class="note">Aún no hay mínimos de personal. Puedes definirlos en Cobertura.</p>' : '') + (a.blank ? '<p class="note">' + a.blank + ' casillas pendientes de asignar.</p>' : '') + groups.filter(g => g[1].length).map(([name, arr]) => '<h3>' + E(name) + '</h3><ul>' + arr.map(x => '<li>' + E(x.text) + '</li>').join('') + '</ul>').join('') + (a.nTargets && !a.blank && !groups.some(g => g[1].length) ? '<p class="note">Todas las comprobaciones de esta semana están cubiertas.</p>' : '') + '</div>'
 }
 function dashboard() {
   const week = w(),
@@ -525,8 +525,8 @@ function dashboard() {
     g = a.gaps.length,
     hard = a.issues.filter(i => i.kind === 'hard'),
     locked = Object.values(week.plan).flat().filter(c => c?.lock).length;
-  const acts = btn('Exportar', 'export', 'down') + (week.closed ? btn('Reabrir horario', 'weekstatus', 'edit') : btn('Generar horario', 'generate', 'spark') + btn('Guardar como definitivo', 'weekstatus', 'check', 'primary'));
-  const kpis = metric('Equipo', week.team.length, 'Personas en el cuadrante', 'team', 'nav', 'team') + metric('Horas asignadas', C.hours(a.assigned) + ' h', 'De ' + C.hours(a.contract) + ' h contratadas', 'clock', 'audit') + metric('Cobertura', a.nTargets ? Math.round(a.met * 100 / a.nTargets) + ' %' : '—', a.nTargets ? (g ? g + ' mínimos pendientes' : 'Mínimos cubiertos') : 'Configurar mínimos', 'layers', a.nTargets ? 'audit' : 'nav', a.nTargets ? '' : 'coverage') + metric('Eventos', week.events.length, week.events.length ? 'Previstos esta semana' : 'Sin eventos previstos', 'event', 'nav', 'events');
+  const acts = btn('Exportar', 'export', 'down') + (week.closed ? btn('Reabrir horario', 'weekstatus', 'edit') : btn('Mínimos por turno', 'coverage-minima', 'layers') + btn('Generar horario', 'generate', 'spark') + btn('Guardar como definitivo', 'weekstatus', 'check', 'primary'));
+  const kpis = metric('Equipo', week.team.length, 'Personas en el cuadrante', 'team', 'nav', 'team') + metric('Horas asignadas', C.hours(a.assigned) + ' h', 'De ' + C.hours(a.contract) + ' h contratadas', 'clock', 'audit') + metric('Cobertura', a.nTargets ? Math.min(g ? 99 : 100, Math.round(a.met * 100 / a.nTargets)) + ' %' : '—', a.nTargets ? (g ? g + (g === 1 ? ' aviso de cobertura' : ' avisos de cobertura') : 'Mínimos cubiertos') : 'Configurar mínimos', 'layers', a.nTargets ? 'audit' : 'nav', a.nTargets ? '' : 'coverage') + metric('Eventos', week.events.length, week.events.length ? 'Previstos esta semana' : 'Sin eventos previstos', 'event', 'nav', 'events');
   const grid = '<div class="scroll"><table class="roster"><thead><tr><th class="person">Empleado</th>' + C.days.map((n, d) => '<th class="' + (d >= 5 ? 'weekend' : '') + '">' + E(n) + '<b>' + Number(C.add(week.key, d).slice(8)) + '</b></th>').join('') + '<th class="balance">Horas<br>semanales</th></tr></thead><tbody>' + week.team.map(p => {
     const done = C.total(week, p.id, map);
     return '<tr><td class="person">' + person(p) + '</td>' + C.days.map((_, d) => {
@@ -536,7 +536,7 @@ function dashboard() {
     }).join('') + '<td class="balance ' + (done === p.contract ? 'exact' : done > p.contract ? 'over' : 'under') + '"><b>' + C.hours(done) + ' h</b><small>de ' + C.hours(p.contract) + ' h</small>' + (done > p.contract ? '<small>+' + C.hours(done - p.contract) + ' h extra</small>' : '') + '</td></tr>'
   }).join('') + '</tbody></table></div>';
   const visible = [...hard, ...a.gaps, ...a.issues.filter(i => i.kind !== 'hard')];
-  return head('Cuadrante semanal', 'Planifica los turnos y revisa la cobertura del restaurante.', acts) + '<div class="kpis">' + kpis + '</div><section class="panel"><div class="panelhead"><div class="gap6"><div class="row"><small>Semana ' + C.weekNum(week.key) + '</small><span class="pill status ' + (week.closed ? 'green' : 'neutral') + '">' + ic(week.closed ? 'check' : 'edit') + E(C.scheduleStatus(week)) + '</span></div><h2>' + E(C.span(week.key)) + '</h2></div><div class="row"><div class="arrows">' + ib('Semana anterior', 'weekstep', 'left', '-7') + ib('Semana siguiente', 'weekstep', 'right', '7') + '</div>' + btn('Nueva semana', 'newweek', 'plus', 'small') + ib('Imprimir cuadrante', 'print', 'print') + '</div></div>' + grid + '<div class="legend">' + week.shifts.map(s => '<span><i class="dot" style="color:' + s.color + '"></i>' + E(s.name) + '</span>').join('') + '<span>' + ic('lock') + locked + ' bloqueadas</span></div></section><div class="below"><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('shield') + 'Revisión del cuadrante</h3>' + linkbtn('Ver detalle', 'audit') + '</div>' + (a.blank ? '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + a.blank + ' casillas sin asignar.</div>' : '') + (visible.slice(0, a.blank ? 1 : 2).map(i => '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + E(i.text) + '</div>').join('') || (!a.blank ? '<p class="detailrow">Contratos, reglas y cobertura al día.</p>' : '')) + '</section><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('event') + 'Eventos de la semana</h3>' + linkbtn(week.events.length ? 'Ver eventos' : 'Añadir evento', week.events.length ? 'nav' : 'editevent', '', week.events.length ? 'events' : '') + '</div>' + (week.events.length ? week.events.slice(0, 2).map(e => '<div class="detailrow"><i class="dot" style="color:#8f58a7"></i><div>' + E(e.name) + '<small>' + E(C.fmt(e.date, {
+  return head('Cuadrante semanal', 'Planifica los turnos y revisa la cobertura del restaurante.', acts) + '<div class="kpis">' + kpis + '</div><section class="panel"><div class="panelhead"><div class="gap6"><div class="row"><small>Semana ' + C.weekNum(week.key) + '</small><span class="pill status ' + (week.closed ? 'green' : 'neutral') + '">' + ic(week.closed ? 'check' : 'edit') + E(C.scheduleStatus(week)) + '</span></div><h2>' + E(C.span(week.key)) + '</h2></div><div class="row"><div class="arrows">' + ib('Semana anterior', 'weekstep', 'left', '-7') + ib('Semana siguiente', 'weekstep', 'right', '7') + '</div>' + btn('Nueva semana', 'newweek', 'plus', 'small') + ib('Imprimir cuadrante', 'print', 'print') + '</div></div>' + grid + '<div class="legend">' + week.shifts.map(s => '<span><i class="dot" style="color:' + s.color + '"></i>' + E(s.name) + '</span>').join('') + '<span>' + ic('lock') + locked + ' bloqueadas</span></div><details class="coverage-details"><summary>Personal por turno y día</summary>' + coverageTable(week) + '</details></section><div class="below"><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('shield') + 'Revisión del cuadrante</h3>' + linkbtn('Ver detalle', 'audit') + '</div>' + (a.blank ? '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + a.blank + ' casillas sin asignar.</div>' : '') + (visible.slice(0, a.blank ? 1 : 2).map(i => '<div class="detailrow"><i class="dot" style="color:#aa792d"></i>' + E(i.text) + '</div>').join('') || (!a.blank ? '<p class="detailrow">Contratos, reglas y cobertura al día.</p>' : '')) + '</section><section class="box"><div class="spread"><h3 class="smalltitle">' + ic('event') + 'Eventos de la semana</h3>' + linkbtn(week.events.length ? 'Ver eventos' : 'Añadir evento', week.events.length ? 'nav' : 'editevent', '', week.events.length ? 'events' : '') + '</div>' + (week.events.length ? week.events.slice(0, 2).map(e => '<div class="detailrow"><i class="dot" style="color:#8f58a7"></i><div>' + E(e.name) + '<small>' + E(C.fmt(e.date, {
     weekday: 'long',
     day: 'numeric'
   }) + ' · ' + e.start + '–' + e.end + ' · ' + e.target + ' personas') + '</small></div></div>').join('') : '<p class="detailrow sub">Añade un refuerzo para una franja concreta.</p>') + '</section></div>'
@@ -605,11 +605,13 @@ async function generateWeek(allowExtraOnce) {
     return
   }
   const a = res.audit;
-  modal('Propuesta de horario', C.span(key), '<div class="row">' + badge(C.hours(a.assigned) + ' h asignadas', 'neutral') + badge(a.extra ? C.hours(a.extra) + ' h extra' : 'Sin horas extra', a.extra ? 'amber' : 'green') + (a.under ? badge(C.hours(a.under) + ' h por debajo de contrato', 'neutral') : '') + badge(!a.nTargets ? 'Sin mínimos de cobertura' : a.gaps.length ? a.gaps.length + ' mínimos pendientes' : 'Cobertura revisada', a.gaps.length || !a.nTargets ? 'amber' : 'green') + '</div><p>Se conservarán las casillas bloqueadas. Puedes revisar el cuadrante propuesto antes de aplicarlo.</p>' + proposalTable(week, res.plan) + issueList(a) + (a.gaps.length ? retryExtra : ''), 'Aplicar propuesta', async () => {
+  const required = a.gaps.filter(g => g.target.kind !== 'event');
+  const warning = required.length ? '<p class="warn"><strong>Cobertura incompleta.</strong> Esta propuesta se puede aplicar como borrador. Revisa los turnos y las horas pendientes.</p>' : '';
+  modal('Propuesta de horario', C.span(key), '<div class="row">' + badge(C.hours(a.assigned) + ' h asignadas', 'neutral') + badge(a.extra ? C.hours(a.extra) + ' h extra' : 'Sin horas extra', a.extra ? 'amber' : 'green') + (a.under ? badge(C.hours(a.under) + ' h por debajo de contrato', 'neutral') : '') + badge(!a.nTargets ? 'Sin mínimos de cobertura' : a.gaps.length ? a.gaps.length + (a.gaps.length === 1 ? ' aviso de cobertura' : ' avisos de cobertura') : 'Cobertura completa', a.gaps.length || !a.nTargets ? 'amber' : 'green') + '</div>' + warning + coverageTable(week,res.plan) + proposalTable(week, res.plan) + issueList(a) + (a.gaps.length ? retryExtra : ''), required.length ? 'Aplicar como borrador' : 'Aplicar propuesta', async () => {
     await edit(x => {
       x.plan = res.plan
     });
-    toast('Propuesta aplicada')
+    toast(required.length ? 'Borrador guardado con cobertura pendiente' : 'Propuesta aplicada')
   }, {
     wide: true
   })
@@ -626,10 +628,26 @@ handlers.weekstatus = () => {
   const week = w();
   const a = activeAudit();
   const finalizing = !week.closed;
+  const missing = a.gaps.filter(g => g.target.kind !== 'event');
+  if (finalizing && missing.length) {
+    modal('Falta cobertura para guardar como definitivo', C.span(week.key),
+      '<p class="warn">El horario sigue en borrador. Completa los turnos o revisa los mínimos y el horario de servicio.</p><ul>' +
+      missing.map(g => '<li>' + E(g.text) + '</li>').join('') + '</ul>' + btn('Mínimos por turno','coverage-minima','layers'), '', null, {cancelLabel:'Volver al horario'});
+    return;
+  }
   modal(finalizing ? 'Guardar horario definitivo' : 'Reabrir horario', C.span(week.key),
     '<p>' + (finalizing ? 'La semana quedará marcada como definitiva en el cuadrante, en el histórico y en las exportaciones.' : 'La semana volverá a borrador para que puedas editarla.') + '</p>' + (finalizing ? issueList(a) : ''),
     finalizing ? 'Guardar como definitivo' : 'Reabrir como borrador', async () => {
-      await mutate(s => { s.weeks.find(x => x.key === week.key).closed = finalizing; });
+      await mutate(s => {
+        const x = s.weeks.find(q => q.key === week.key);
+        if (finalizing) {
+          const findWeek = offset => s.weeks.find(q => q.key === C.add(x.key,offset));
+          if (C.audit(x, findWeek(-7), findWeek(7)).gaps.some(g => g.target.kind !== 'event'))
+            throw Error('Hay turnos o franjas de servicio pendientes. Revisa la cobertura.');
+          x.serviceHours ??= Array(7).fill(null);
+        }
+        x.closed = finalizing;
+      });
       toast(finalizing ? 'Horario guardado como definitivo.' : 'Horario en borrador.');
     }, {cancelLabel: finalizing ? 'Seguir en borrador' : 'Mantener definitivo'});
 };

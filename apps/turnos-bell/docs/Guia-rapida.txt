@@ -1,5 +1,5 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.3.0 para Windows de 64 bits
+Versión 1.4.0 para Windows de 64 bits
 
 PRIMERA VEZ
 Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
@@ -10,9 +10,9 @@ Pulsa «Probar con un ejemplo» para explorar un cuadrante ficticio. «Salir del
 
 PREPARAR Y GENERAR LA SEMANA
 1. En «Equipo y reglas → Reglas generales» puedes añadir reglas para toda la plantilla, incluidas las futuras incorporaciones. Para aplicar una condición a varios empleados, marca sus casillas, pulsa «Añadir regla a la selección», revisa los nombres y confirma. Cada persona recibe su propia regla. Para añadir condiciones personales, pulsa el botón de reglas de esa persona. Puedes añadir varias. Para Ana, combina «Solo este turno al trabajar» con Apertura, «Turno fijo» con Apertura los lunes y martes, y «Días libres» con Exactamente 2. Usa una fecha o un intervalo para vacaciones o cambios puntuales.
-2. En «Cobertura», introduce el mínimo de personas por turno y día. Si necesitas personal de cocina o caja, añade también mínimos por puesto. El generador intenta cubrir los turnos dentro del contrato antes de proponer extras. La propuesta detalla el saldo de cada persona. Aquí puedes imponer un máximo estricto.
+2. En el cuadrante, abre «Mínimos por turno». El mínimo inicial es una persona por turno de trabajo cada día. Cambia las cifras según la tienda y usa 0 cuando un turno sea opcional. En «Horario de servicio por día» puedes fijar la franja que debe quedar cubierta, incluso después de medianoche. En «Cobertura» también puedes añadir mínimos por puesto. El generador intenta cubrir los turnos dentro del contrato antes de proponer extras. La propuesta detalla el saldo de cada persona. Aquí puedes imponer un máximo estricto.
 3. En «Eventos», indica fecha, horario y previsión. Confirma el mínimo de personas que deben estar presentes durante toda la franja. Los mínimos habituales por turno también se aplican.
-4. En «Cuadrante», pulsa una casilla para asignar un turno. El candado protege esa asignación. Pulsa «Generar horario», revisa la propuesta y sus avisos y elige «Aplicar propuesta». Si las reglas obligatorias chocan, la aplicación mostrará qué empleado necesita revisión.
+4. En «Cuadrante», pulsa una casilla para asignar un turno. El candado protege esa asignación. Pulsa «Generar horario», revisa la propuesta y sus avisos y elige «Aplicar propuesta». Si faltan personas o queda una franja sin cubrir, verás el día, el turno o las horas afectadas. Puedes aplicar la propuesta como borrador. El horario solo se puede marcar como definitivo cuando se cumplen los mínimos de los turnos y está cubierto el horario de servicio.
 5. Cada cambio se guarda en el ordenador. Para dar la semana por definitiva, pulsa «Guardar como definitivo» y confirma. También puedes elegir «Seguir en borrador». Un horario definitivo se puede editar de nuevo desde «Reabrir horario».
 
 COPIA COMPLETA Y CAMBIO DE TIENDA

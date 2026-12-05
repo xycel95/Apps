@@ -24,6 +24,7 @@ const C = vm.runInContext('Core', ctx),
     role
   });
 const blank = () => C.blankWeek('2026-12-07', [p('ana', 'Ana'), p('l', 'Lucía'), p('m', 'Marcos', 1920, 'Cocina'), p('s', 'Sara', 1920, 'Cocina'), p('j', 'Juan', 2400)]);
+const zeroMinimums = w => w.shifts.filter(s => s.kind === 'work').map(s => ({id:'req-' + s.id,shift:s.id,role:'',counts:Array(7).fill(0)}));
 const rule = (person, type, opt) => ({
   id: C.id(),
   person,
@@ -175,6 +176,7 @@ check('evento supera la plantilla y solicita puesto específico', () => {
 });
 check('evento se comprueba por tramo y respeta los cortes del turno partido', () => {
   const w = blank();
+  w.needs = zeroMinimums(w);
   w.team = w.team.slice(0, 1);
   w.shifts[0].parts = [['10:00', '14:00'], ['17:00', '21:00']];
   C.setCell(w, 'ana', 0, 'open', true);
@@ -217,6 +219,7 @@ check('clonado sin alterar el histórico y validación de copias', () => {
 });
 check('evento del domingo de la semana anterior que continúa el lunes', () => {
   const w = blank();
+  w.needs = zeroMinimums(w);
   const prev = C.nextWeek(w, C.add(w.key, -7));
   w.shifts[0].parts = [['00:00', '08:00']];
   prev.events = [{
@@ -357,7 +360,8 @@ check('selección vacía, destinatario ausente y propagación fallida sin guarda
 check('el generador agota las horas disponibles antes de proponer extras', () => {
   const w = C.blankWeek('2026-12-07', [p('a','Ana',0),p('b','Berta',480)]);
   assert.equal(w.allowOver, true);
-  w.needs = [{id:'n', shift:'open', role:'', counts:[1,0,0,0,0,0,0]}];
+  w.needs = zeroMinimums(w);
+  w.needs[0].counts[0] = 1;
   w.rules = [rule('a','fixed',{days:[0],shift:'open',hard:false})];
   let res=solve(w);
   assert.equal(res.audit.extra,0);
@@ -375,6 +379,7 @@ check('el generador agota las horas disponibles antes de proponer extras', () =>
 });
 check('puede quedar por debajo y minimiza el exceso al cubrir un refuerzo', () => {
   const w=C.blankWeek('2026-12-07',[p('a','Ana',420),p('b','Berta',0)]);
+  w.needs = zeroMinimums(w);
   const normal=solve(w);
   assert.equal(normal.audit.extra,0);
   assert.equal(normal.audit.under,420);
@@ -383,4 +388,68 @@ check('puede quedar por debajo y minimiza el exceso al cubrir un refuerzo', () =
   assert.equal(res.audit.gaps.length,0);
   assert.equal(res.audit.extra,60);
   assert.equal(res.plan.a[0].s,'open');
+});
+check('con cinco contratos de 40 h los tres turnos quedan cubiertos los siete días', () => {
+  const w = C.blankWeek('2026-12-07', Array.from({length:5}, (_,i) => p('p'+i, 'Persona '+i)));
+  const r = solve(w);
+  assert.equal(r.audit.gaps.length,0);
+  assert.equal(r.audit.extra,0);
+  for (let d=0; d<7; d++) for (const shift of ['open','mid','close'])
+    assert.ok(w.team.some(person => r.plan[person.id][d].s === shift));
+  assert.equal(C.targets(w).filter(t => t.kind === 'base').length,21);
+  assert.deepEqual(Array.from(C.serviceRange(w,0)), [450,1560]);
+});
+check('tres personas, cobertura completa con extras y déficit reconocido con tope estricto', () => {
+  const w = C.blankWeek('2026-12-07', [p('a','A'),p('b','B'),p('c','C')]);
+  w.allowOver = false;
+  const limited = solve(w);
+  assert.equal(limited.audit.extra,0);
+  assert.ok(limited.audit.gaps.some(g => g.target.kind === 'base'));
+  w.allowOver = true;
+  const covered = solve(w);
+  assert.equal(covered.audit.gaps.length,0);
+  assert.equal(covered.audit.extra,48*60);
+});
+check('mínimos diarios, puestos y turnos opcionales se conservan al copiar la semana', () => {
+  const w = blank(); w.team.push(p('k','K',2400,'Cocina'));
+  w.needs = [{id:'cierre2',shift:'close',role:'',counts:[1,1,1,1,2,1,1]},
+    {id:'mid',shift:'mid',role:'',counts:[1,1,1,1,1,1,0]},
+    {id:'cocina',shift:'close',role:'Cocina',counts:[0,0,0,0,1,0,0]}];
+  const r=solve(w);assert.equal(r.audit.gaps.length,0);
+  const fri=w.team.filter(p => r.plan[p.id][4].s==='close');
+  assert.ok(fri.length>=2 && fri.some(p=>p.role==='Cocina'));
+  assert.ok(!C.targets(w).some(t=>t.kind==='base' && t.shift==='mid' && t.d===6));
+  assert.equal(C.forecast(w,C.add(w.key,4),'20:00','23:00'),2);
+  const z=C.nextWeek(w,C.add(w.key,7)); assert.equal(JSON.stringify(w.needs),JSON.stringify(z.needs));
+  z.needs[0].counts[4]=0;assert.equal(w.needs[0].counts[4],2);
+});
+check('un turno de cada clase no oculta huecos, cortes ni un cierre de madrugada', () => {
+  const w=blank(); w.shifts[0].parts=[['08:00','12:00']];w.shifts[1].parts=[['13:00','14:00'],['15:00','17:00']];w.shifts[2].parts=[['17:00','01:00']];
+  w.serviceHours[0]={start:'07:30',end:'02:00'};
+  ['open','mid','close'].forEach((s,i)=>C.setCell(w,w.team[i].id,0,s,true));
+  const a=C.audit(w), monday=a.gaps.filter(g=>g.target.d===0);
+  assert.ok(!monday.some(g=>g.target.kind==='base'));
+  assert.deepEqual(Array.from(monday,g=>[g.target.a,g.target.b]),[[450,480],[720,780],[840,900],[1500,1560]]);
+  assert.match(monday.at(-1).text,/01:00 \(\+1\) a 02:00 \(\+1\)/);
+  assert.equal(solve(w).audit.gaps.some(g=>g.target.kind==='service'&&g.target.d===0),true);
+  assert.equal(C.forecast(w,w.key,'12:00','13:00'),1);
+});
+check('una franja puede cubrirse con un turno opcional y con jornadas contiguas', () => {
+  const w=blank();w.needs=zeroMinimums(w);w.serviceHours[0]={start:'08:00',end:'09:00'};w.serviceHours[6]={start:'22:00',end:'03:00'};
+  const z=C.nextWeek(w,C.add(w.key,7));z.shifts[0].parts=[['02:00','08:00']];C.setCell(z,'l',0,'open',true);
+  const r=solve(w,null,z);assert.equal(r.audit.gaps.length,0);
+  assert.ok(w.team.some(p=>r.plan[p.id][0].s==='open'));assert.ok(w.team.some(p=>r.plan[p.id][6].s==='close'));
+  const prior=C.nextWeek(w,C.add(w.key,-7));C.setCell(prior,'ana',6,'close',true);
+  w.serviceHours[0]={start:'00:00',end:'02:00'};
+  assert.ok(!C.audit(w,prior).gaps.some(g=>g.target.d===0));
+  w.serviceHours[1]={start:'10:00',end:'10:00'};assert.deepEqual(Array.from(C.serviceRange(w,1)),[600,2040]);
+  assert.throws(()=>C.validate(wrap({...w,serviceHours:[{start:'28:00',end:'02:00'}]})));
+});
+check('borradores y definitivos de la versión anterior conservan los datos originales', () => {
+  const w=blank();delete w.serviceHours;w.needs=[{id:'m',shift:'mid',role:'',counts:[0,0,0,0,0,0,0]}];
+  const before=JSON.stringify(w);C.validate(wrap(w));assert.equal(JSON.stringify(w),before);
+  assert.equal(C.targets(w).filter(t=>t.kind==='base').length,14);
+  w.closed=true;assert.equal(C.targets(w).length,0);
+  const next=C.nextWeek(w,C.add(w.key,7));assert.equal(C.targets(next).filter(t=>t.kind==='base').length,14);
+  assert.equal(w.serviceHours,undefined);assert.equal(w.closed,true);
 });
