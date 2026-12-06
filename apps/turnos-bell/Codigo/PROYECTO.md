@@ -9,7 +9,7 @@ El ejecutable abre la interfaz local en una ventana de Microsoft Edge con un per
 - `app/ui.js` gestiona el alta inicial, el guardado local y el cuadrante. `config.js` contiene las fichas y los formularios.
 - `app/excel.js` lee y escribe libros Office Open XML. `files.js` implementa las equivalencias de importación, las copias, las imágenes y la impresión.
 - `windows/inicio.c` instala la interfaz en la carpeta local del usuario e inicia la ventana de la aplicación.
-- `app/theme.js` aplica el tema al cargar y al cambiar la preferencia. `app/desktop.js` presenta el botón de actualización y el progreso de la instalación.
+- `app/theme.js` aplica el tema al cargar y al cambiar la preferencia. `app/desktop.js` comprueba el canal al abrir y al pulsar «Buscar actualizaciones». Compara los tres componentes de versión y recuerda el cierre del aviso en la sesión del lanzador. «Actualizar» abre el manejador de Windows y muestra el progreso.
 - `app/sugerencias.js` gestiona el formulario de avisos y la confirmación por el servicio de correo. `actualizaciones/sugerencias.txt` identifica el despliegue público de Google Apps Script. Usa únicamente el identificador de un despliegue comprobado con el buzón de destino. El ejecutable construye la dirección en el dominio fijo de Google.
 - `windows/actualizar.c` consulta el canal por HTTPS mediante WinHTTP y verifica el binario con BCrypt y el recurso de versión PE. El canal y la carpeta de los binarios están fijados en el programa.
 
@@ -40,6 +40,8 @@ python windows/paquete.py TurnosBell.exe --fecha 2026-12-05
 El script comprueba la arquitectura, el nombre del producto y la versión del ejecutable. El ZIP incluye el programa, la guía y el código fuente. Publica el ZIP, el binario por versión y el canal en el mismo commit de la rama. Los clientes existentes consultan `actualizaciones/estable.txt` y descargan `descargas/versiones/<versión>/TurnosBell.exe`.
 
 ## Pruebas
+
+El aviso de inicio y la búsqueda manual se prueban con `node --test pruebas/avisos.cjs`. Se comprueba cuándo se consulta el canal, cuándo se llama al instalador y qué se recuerda al volver de la confirmación de salida.
 
 Las pruebas del motor se ejecutan con Node 22 o posterior mediante `node pruebas/motor.cjs`. En Linux con GCC y la biblioteca de desarrollo de OpenSSL, el siguiente ensayo recorre el actualizador con un archivo PE real y respuestas de Windows y de red controladas.
 

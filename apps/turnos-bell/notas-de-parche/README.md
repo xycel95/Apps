@@ -1,5 +1,11 @@
 # Notas de parche
 
+## 1.7.0 · 6 de diciembre de 2026
+
+Turnos Bell comprueba al abrir si hay una versión nueva. El aviso aparece en la parte superior. Pulsa **Actualizar** para iniciar la descarga y la instalación, o la **×** para seguir con el horario. Si la actualización sigue pendiente, el aviso vuelve en el siguiente inicio.
+
+Sin conexión, el cuadrante abre con normalidad. **Buscar actualizaciones** permite recuperar una actualización que hayas pospuesto.
+
 ## 1.6.1 · 6 de diciembre de 2026
 
 El texto de **Sugerencias y errores** cambia al elegir un tipo de aviso. Al terminar el envío, la confirmación indica «Sugerencia enviada», «Propuesta de cambio enviada» o «Aviso de error enviado».

@@ -6,8 +6,7 @@ const Backups = (() => {
   const editorTitle = 'Turnos Bell · Cuadrantes';
   const confirmTitle = 'Turnos Bell · Confirmar salida';
   const doneTitle = 'Turnos Bell · Salida confirmada';
-  const sessionId = new URLSearchParams(location.hash.split('?')[1] || '').get('ventana');
-  let marker = /^[0-9a-f]{16}$/.test(sessionId || '') ? ' [' + sessionId + ']' : '';
+  let marker = desktopSession ? ' [' + desktopSession + ']' : '';
   document.title = editorTitle + marker;
   if (marker) setTimeout(() => { document.title = document.title.replace(marker, ''); marker = ''; }, 12000);
   let settings = null, timer = 0, queue = Promise.resolve(), problem = '', ready = false, closing = false;
@@ -262,6 +261,7 @@ const Backups = (() => {
     document.title = editorTitle + marker;
     if (location.hash.includes('salida')) history.replaceState(null, '', location.href.replace('-salida', ''));
     closeModal(); render(); schedule();
+    UpdateUI.checkOnOpen();
     if (!settings && supported()) settingsDialog(true);
   }
   function askExit() {

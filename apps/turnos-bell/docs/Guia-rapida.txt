@@ -1,5 +1,5 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.6.1 para Windows de 64 bits
+Versión 1.7.0 para Windows de 64 bits
 
 PRIMERA VEZ
 Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
@@ -44,4 +44,4 @@ Pulsa «Sugerencias y errores», elige un tipo, escribe tu mensaje y pulsa «Env
 TEMA Y ACTUALIZACIONES
 En la parte superior puedes elegir Tema oscuro, Tema claro o Tema del sistema. La elección se recuerda al volver a entrar. La impresión del corcho conserva el fondo blanco.
 
-Pulsa «Buscar actualizaciones». Si Edge pregunta si quieres abrir Turnos Bell, pulsa «Abrir». Cuando hay una versión nueva, se descarga, se verifica y se instala automáticamente. El equipo y los horarios se conservan. Si tenías la 1.0.0, cierra esa ventana y abre una vez el nuevo TurnosBell.exe con tu usuario habitual.
+Al abrir Turnos Bell con conexión, verás un aviso arriba si hay una versión nueva. Pulsa «Actualizar» para descargarla e instalarla o cierra el aviso con la × para continuar. Si sigue pendiente, volverá en el siguiente inicio. Sin conexión puedes usar el cuadrante con normalidad. Puedes pulsar «Buscar actualizaciones» cuando quieras. Si Edge pide permiso al actualizar, elige «Abrir».

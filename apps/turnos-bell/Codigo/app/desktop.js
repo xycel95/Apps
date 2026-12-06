@@ -1,5 +1,7 @@
 'use strict';
 const APP_VERSION = '@VERSION@';
+const launchId = new URLSearchParams(location.hash.split('?')[1] || '').get('ventana');
+const desktopSession = /^[0-9a-f]{16}$/.test(launchId || '') ? launchId : '';
 function desktopButtons() {
   const choices = [['sistema','Tema del sistema'],['claro','Tema claro'],['oscuro','Tema oscuro']];
   return '<div class="desktop-tools"><label class="theme-control">'+ic('sun')+
@@ -17,8 +19,97 @@ window.addEventListener('storage', () => {
 });
 
 const UpdateUI = (() => {
-  const downloadPage = 'https://github.com/xycel95/Apps/blob/turnos-bell/apps/turnos-bell/descargas/README.md';
+  const releaseRoot = 'https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/';
+  const sessionKey = 'turnos-bell.aviso-actualizacion';
   const savedFormKey = 'turnos-bell.reapertura';
+  let startupChecked = false, lookup = null, offeredVersion = '';
+  const versionPattern = /^(?:0|[1-9]\d{0,4})(?:\.(?:0|[1-9]\d{0,4})){2}$/;
+  function validVersion(version) {
+    return typeof version === 'string' && versionPattern.test(version) &&
+      version.split('.').every(part => Number(part) <= 65535);
+  }
+  function newer(version) {
+    if (!validVersion(version)) return false;
+    const installed = APP_VERSION.split('.').map(Number);
+    const published = version.split('.').map(Number);
+    for (let i = 0; i < installed.length; i++) {
+      if (published[i] !== installed[i]) return published[i] > installed[i];
+    }
+    return false;
+  }
+  async function readChannel() {
+    if (navigator.onLine === false) throw Error('red');
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    try {
+      const response = await fetch(releaseRoot + 'actualizaciones/estable.txt', {
+        signal: controller.signal, credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer'
+      });
+      if (!response.ok) throw Error('red');
+      const text = await response.text();
+      const fields = text.split('\n');
+      const version = fields[1]?.slice(8);
+      if (text.length > 200 || fields.length !== 5 || fields[0] !== 'TurnosBell/1' ||
+          fields[1] !== 'version=' + version || !validVersion(version) ||
+          !/^size=[1-9]\d{0,7}$/.test(fields[2]) || Number(fields[2].slice(5)) > 40 * 1024 * 1024 ||
+          !/^sha256=[0-9a-f]{64}$/.test(fields[3]) || fields[4] !== '') throw Error('canal');
+      return version;
+    } finally { clearTimeout(timer); }
+  }
+  function checkChannel() {
+    if (!lookup) lookup = readChannel().finally(() => { lookup = null; });
+    return lookup;
+  }
+  function showOffer(version = '') {
+    offeredVersion = newer(version) ? version : '';
+    $('#update-version').textContent = offeredVersion;
+    $('#update-offer').hidden = !offeredVersion;
+    if (desktopSession) {
+      try { localStorage.setItem(sessionKey, JSON.stringify({session: desktopSession, version: offeredVersion})); }
+      catch { /* La comprobación de esta ventana también funciona sin almacenamiento. */ }
+    }
+  }
+  let manualRequested = false;
+  async function checkOnOpen() {
+    if (startupChecked || !desktopSession || location.protocol !== 'file:' ||
+        !/^#(?:escritorio|sin-actualizador)\?/.test(location.hash)) return;
+    startupChecked = true;
+    try {
+      const previous = JSON.parse(localStorage.getItem(sessionKey));
+      if (previous?.session === desktopSession) {
+        if (navigator.onLine !== false) showOffer(previous.version);
+        return;
+      }
+    } catch { /* Una sesión nueva puede comprobar igualmente el canal. */ }
+    showOffer();
+    try {
+      const version = await checkChannel();
+      if (!manualRequested && navigator.onLine !== false) showOffer(version);
+    } catch { /* Un fallo de red al arrancar no interrumpe el cuadrante. */ }
+  }
+  function dismissOffer() {
+    const hadFocus = $('#update-offer').contains(document.activeElement);
+    showOffer();
+    if (hadFocus) document.querySelector('[data-do="update"]')?.focus();
+  }
+  async function manualCheck() {
+    manualRequested = true;
+    showOffer();
+    const form = modal('Buscar actualizaciones', 'Turnos Bell ' + APP_VERSION,
+      '<p role="status">Consultando la versión publicada…</p>');
+    try {
+      const version = await checkChannel();
+      if (!form.isConnected || !$('#dialog').open) return;
+      if (newer(version)) {
+        closeModal(); showOffer(version);
+        $('#update-offer [data-do="install-update"]').focus();
+      } else message('Ya tienes la última versión', 'Turnos Bell ' + APP_VERSION + ' está al día.');
+    } catch (error) {
+      if (form.isConnected && $('#dialog').open)
+        message('No se pudo comprobar la versión', error.message === 'canal' ? errors.canal :
+          'Comprueba la conexión a Internet y vuelve a intentarlo cuando quieras.');
+    }
+  }
   const progress = {
     buscando:'Consultando la versión publicada en GitHub…',
     descargando:'Descargando y comprobando la nueva versión…',
@@ -78,16 +169,23 @@ const UpdateUI = (() => {
     }
     toast('Turnos Bell '+APP_VERSION+' está lista.');
   }
-  function start() {
-    if (location.protocol!=='file:' || location.hash.startsWith('#sin-actualizador')) {
-      modal('Actualizaciones','Turnos Bell '+APP_VERSION,
-        '<p>Abre TurnosBell.exe para activar el actualizador local de Windows.</p><a href="'+downloadPage+'" target="_blank" rel="noopener">Ver las descargas en GitHub</a>');
+  function install() {
+    if (!offeredVersion) return;
+    const versionToInstall = offeredVersion;
+    dismissOffer();
+    if (!desktopSession || location.protocol!=='file:' || location.hash.startsWith('#sin-actualizador')) {
+      const link = document.createElement('a');
+      link.href = releaseRoot + 'descargas/versiones/' + versionToInstall + '/TurnosBell.exe';
+      link.target = '_blank'; link.rel = 'noopener noreferrer';
+      link.textContent = 'Descargar TurnosBell.exe';
+      modal('Actualizar Turnos Bell', 'Versión ' + versionToInstall,
+        '<p>Descarga y abre el ejecutable para usar la nueva versión.</p>' + link.outerHTML);
       return;
     }
     const random=new Uint8Array(16);
     crypto.getRandomValues(random);
     const token=[...random].map(x=>x.toString(16).padStart(2,'0')).join('');
-    modal('Buscar actualizaciones','Turnos Bell '+APP_VERSION,
+    modal('Actualizar Turnos Bell','Turnos Bell '+APP_VERSION,
       '<p id="update-status" role="status">Abriendo el actualizador de Windows…</p>'+
       '<p class="hint" id="update-hint">Si Edge pide permiso para abrir Turnos Bell, elige «Abrir».</p>');
     let polling=true, timer=0, pending=null;
@@ -136,6 +234,8 @@ const UpdateUI = (() => {
     link.href='xycel-turnosbell://actualizar/'+token;
     document.body.append(link);link.click();link.remove();
   }
-  return {start,resume};
+  return {checkOnOpen,manualCheck,dismissOffer,install,resume};
 })();
-handlers.update=UpdateUI.start;
+handlers.update=UpdateUI.manualCheck;
+handlers['dismiss-update']=UpdateUI.dismissOffer;
+handlers['install-update']=UpdateUI.install;

@@ -82,6 +82,8 @@ Al cerrar Turnos Bell con la **X**, **Alt+F4** o el botón **Salir de Turnos Bel
 
 El selector de la parte superior permite elegir **Tema oscuro**, **Tema claro** o **Tema del sistema**. El equipo recuerda la elección al volver a abrir la app. Las hojas para el corcho conservan el fondo claro.
 
-Pulsa **Buscar actualizaciones**. Si Edge pide abrir Turnos Bell, pulsa **Abrir**. Cuando hay una versión posterior, la aplicación descarga el ejecutable, comprueba su integridad y vuelve a abrir el cuadrante actualizado. Si cierras el aviso antes, verás la versión instalada cuando vuelvas a abrir el programa. Si ya tienes la última, te lo indicará. Para planificar los turnos puedes trabajar sin conexión.
+Desde la versión 1.7.0, Turnos Bell comprueba una vez al abrir si hay una versión nueva. Si la encuentra, aparece un aviso arriba con el número de versión. Pulsa **Actualizar** para descargarla e instalarla, o pulsa la **×** para seguir con el cuadrante. Si sigue pendiente, volverás a verla al abrir de nuevo el programa. Sin conexión, el cuadrante se abre con normalidad.
+
+Si cierras el aviso y luego quieres actualizar, pulsa **Buscar actualizaciones**. Cuando pulses **Actualizar**, Edge puede pedirte permiso para abrir Turnos Bell. Elige **Abrir** para continuar. La aplicación comprueba el ejecutable y vuelve a abrir el cuadrante con la nueva versión.
 
 La versión 1.0.0 se actualiza una primera vez abriendo el nuevo ejecutable con el mismo usuario de Windows. La 1.1.0 y las posteriores ya incorporan el botón.

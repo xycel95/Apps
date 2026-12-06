@@ -1,4 +1,10 @@
-# Comprobaciones de Turnos Bell 1.6.1
+# Comprobaciones de Turnos Bell 1.7.0
+
+- Se abrió en WebKit sobre Linux la interfaz extraída del ejecutable. Con una versión posterior simulada apareció el aviso superior. Cambiar de vista y recargar respetó la decisión de cerrarlo. Un arranque nuevo volvió a consultar. Buscar a mano tras cerrar el aviso recuperó la oferta. El manejador de Windows se invocó únicamente al pulsar «Actualizar».
+- Con el canal al día, una versión anterior, una respuesta inválida, un error HTTP, una conexión fallida y una consulta que agotó su tiempo, el inicio quedó en silencio. Sin conexión se abrió un cuadrante de ejemplo y se comprobó que la aplicación hizo cero solicitudes de actualización. Con el manejador desactivado se comprobó la oferta de descarga directa del ejecutable.
+- Pasaron las cinco pruebas de los avisos, las 30 del motor y los ensayos del actualizador y del cierre de sesión. La ejecución nativa de Windows con Edge queda pendiente.
+
+## Comprobaciones de Turnos Bell 1.6.1
 
 Se abrió la interfaz extraída del ejecutable en WebKit sobre Linux. Se revisó el texto de cada categoría al abrir el formulario, cambiar el selector y recuperar un borrador. Las tres confirmaciones identificaron el tipo de aviso. Se comprobó que la ventana conserva el mensaje al cambiar de categoría y al perder la conexión. La prueba utilizó respuestas de correo simuladas.
 

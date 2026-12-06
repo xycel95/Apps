@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+Desde la 1.7.0, la interfaz lee el canal estable en segundo plano una vez por sesión del lanzador. Recuerda el aviso o su cierre con el identificador de esa sesión para que cambiar de vista o volver desde la confirmación de salida respete la elección. La búsqueda manual también consulta el canal. Solo «Actualizar» inicia la descarga.
+
 En la 1.6.1, el texto de ayuda y la confirmación de «Sugerencias y errores» dependen de la categoría seleccionada. Usa textos genéricos en este formulario y en sus guías para que puedan compartirse con cualquier equipo.
 
 La 1.6.0 incorpora «Sugerencias y errores» en la configuración inicial y el cuadrante. La ventana guarda el borrador en memoria. Al enviar, lee el identificador público del servicio de correo de la rama y envía la categoría, versión y mensaje, con una referencia aleatoria para reintentos. Solo muestra la confirmación al recibir el acuse del servicio para ese envío. El estado del restaurante y las copias de seguridad quedan en el equipo.
@@ -16,6 +18,6 @@ La versión 1.2.0 incorporó tipos de puestos, reglas generales, horas extra exc
 
 El catálogo de puestos pertenece al restaurante. Las asignaciones conservan el nombre guardado en cada semana. En las copias anteriores se deduce el catálogo de las fichas, la cobertura y los eventos. Las reglas generales se guardan por semana y se combinan con las personales al generar y revisar. El estado definitivo reutiliza el cierre de semana, de modo que un cuadrante cerrado anteriormente aparece como definitivo.
 
-El botón de actualización inicia el manejador por usuario `xycel-turnosbell`. Este consulta el canal por HTTPS y verifica el tamaño, SHA-256, la identidad y la versión del ejecutable. Comunica el progreso a la ventana mediante un identificador aleatorio de cada petición y un archivo CSS local de estado. El programa guarda los binarios por versión y conserva la anterior durante la activación.
+El botón «Actualizar» inicia el manejador por usuario `xycel-turnosbell`. Este consulta el canal por HTTPS y verifica el tamaño, SHA-256, la identidad y la versión del ejecutable. Comunica el progreso a la ventana mediante un identificador aleatorio de cada petición y un archivo CSS local de estado. El programa guarda los binarios por versión y conserva la anterior durante la activación.
 
 La rama principal del repositorio enlaza esta rama. El proyecto no necesita un servidor para trabajar con horarios. Para continuar, consulta [el código y la compilación](Codigo/PROYECTO.md) y [las comprobaciones de esta versión](docs/VALIDACION.md).

@@ -10,6 +10,11 @@
   <style>/* style.css */</style>
 </head>
 <body>
+  <aside id="update-offer" aria-label="Actualización de Turnos Bell" hidden>
+    <span role="status">Hay una actualización disponible · <strong>Turnos Bell <span id="update-version"></span></strong></span>
+    <button type="button" class="btn small primary" data-do="install-update">Actualizar</button>
+    <button type="button" class="iconbtn" data-do="dismiss-update" aria-label="Cerrar aviso de actualización" title="Cerrar aviso de actualización">×</button>
+  </aside>
   <div id="app"><p class="loading">Abriendo Turnos Bell…</p></div>
   <dialog id="dialog" aria-labelledby="modal-title"></dialog>
   <div id="notice" role="status" aria-live="polite"></div>
@@ -23,6 +28,6 @@
   <script>/* config.js */</script>
   <script>/* files.js */</script>
   <script>/* backup.js */</script>
-  <script>startApp().then(UpdateUI.resume).then(Backups.start).catch(showError);</script>
+  <script>startApp().then(UpdateUI.resume).then(Backups.start).catch(showError); UpdateUI.checkOnOpen();</script>
 </body>
 </html>

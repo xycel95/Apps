@@ -1247,6 +1247,18 @@ dialog::backdrop {
   border-color:#d6c3e3
 }
 
+#update-offer:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 8px 14px;
+  color: var(--ink);
+  background: var(--soft);
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+#update-offer .iconbtn { flex: none; font-size: 22px; }
 #notice {
   position: fixed;
   bottom: 18px;
@@ -1485,7 +1497,7 @@ details summary {
     font:10pt Arial, sans-serif
   }
 
-  #app, dialog, #notice {
+  #app, dialog, #notice, #update-offer:not([hidden]) {
     display:none !important
   }
 
