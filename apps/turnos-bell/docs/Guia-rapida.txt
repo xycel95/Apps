@@ -1,5 +1,5 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.4.0 para Windows de 64 bits
+Versión 1.5.0 para Windows de 64 bits
 
 PRIMERA VEZ
 Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
@@ -21,6 +21,13 @@ La barra superior permite «Guardar copia» al momento. Cada cinco minutos, mien
 Para cambiar de tienda usa «Abrir archivo». Si tienes cambios pendientes, decide si quieres guardarlos antes de cambiar. Puedes crear otro restaurante desde «Copia cada 5 min → Crear restaurante». Para llevarlo a otro ordenador, guarda y traslada el archivo JSON.
 
 Al cerrar con la X, Alt+F4 o el botón de salida, elige «Guardar y salir», «Salir sin guardar copia» o «Volver al horario».
+
+PUESTOS, ROTACIÓN Y CAMBIOS PUNTUALES
+En «Tipos de puestos → Editar» elige el orden y el color de la fila. En «Tipos de turno» asigna un grupo y los puestos admitidos. Una regla de apertura puede aceptar cualquier apertura compatible o un horario concreto. En «Mínimos por turno → Mínimos compartidos por grupo» puedes pedir una sola persona entre varias aperturas alternativas.
+
+En «Rotación» elige cuántas semanas mirar (ocho de partida). Para repartir fines de semana, activa el descanso conjunto de sábado y domingo cada X semanas e indica un cupo o déjalo automático.
+
+Pulsa una jornada para cambiar su entrada o salida o sumar 30 minutos. Se actualizan las horas y se fija esa casilla al regenerar. Marca varios empleados para quitarlos de esta semana o usa «Añadir a esta semana» para recuperar sus fichas.
 
 HISTÓRICO Y NUEVA SEMANA
 «Nueva semana» permite elegir la semana de partida y copiar también sus asignaciones si lo deseas. El histórico agrupa los cuadrantes por el año y el mes de su lunes. Las semanas anteriores conservan sus propios contratos y horarios.

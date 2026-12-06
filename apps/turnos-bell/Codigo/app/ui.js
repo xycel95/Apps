@@ -76,7 +76,7 @@ const handlers = {};
 const w = () => st?.weeks.find(x => x.key === st.active),
   byKey = k => st?.weeks.find(x => x.key === k),
   neighbors = week => [byKey(C.add(week.key, -7)), byKey(C.add(week.key, 7))];
-const activeAudit = () => C.audit(w(), ...neighbors(w()));
+const activeAudit = () => C.audit(w(), ...neighbors(w()),st.weeks);
 const weekKey = () => {
   const t = C.today();
   return C.add(C.monday(t), [0, 6].includes(C.date(t).getUTCDay()) ? 7 : 0)
@@ -338,6 +338,7 @@ function renderSetup() {
         date,
         contract,
         roles,
+        roleStyles:wizard?.roleStyles || [],
         week
       };
       render()
@@ -353,6 +354,7 @@ function renderSetup() {
           store: wizard.store,
           active: wizard.week.key,
           roles: wizard.roles,
+          roleStyles:wizard.roleStyles,
           weeks: [wizard.week]
         };
         await mutate(() => s);
@@ -443,7 +445,7 @@ function exampleWeek() {
   return week
 }
 async function runWorker(week, prev, next, onProgress=() => {}, onReady=() => {}) {
-  const code = $('#model-source').textContent + '\n' + $('#solve-source').textContent + '\nonmessage=e=>{try{postMessage({done:solve(...e.data,(label,value)=>postMessage({label,value}))})}catch(err){postMessage({error:err.message})}}';
+  const code = $('#model-source').textContent + '\n' + $('#solve-source').textContent + '\nonmessage=e=>{try{postMessage({done:solve(e.data[0],e.data[1],e.data[2],(label,value)=>postMessage({label,value}),e.data[3])})}catch(err){postMessage({error:err.message})}}';
   const url = URL.createObjectURL(new Blob([code], {
     type: 'text/javascript'
   }));
@@ -477,7 +479,7 @@ async function runWorker(week, prev, next, onProgress=() => {}, onReady=() => {}
       finish();
       fail(Error(e.message || 'No se ha podido iniciar el generador.'))
     };
-    worker.postMessage([week, prev || null, next || null])
+    worker.postMessage([week, prev || null, next || null, C.pastWeeks(week,st?.weeks || [])])
   })
 }
 handlers.demo = async () => {
@@ -515,7 +517,7 @@ function metric(label, value, sub, icon, action, a='') {
   return '<button type="button" class="kpi" data-do="' + action + '" data-a="' + a + '"><span class="kpih">' + ic(icon) + E(label) + '</span><strong>' + E(value) + '</strong><small>' + E(sub) + '</small></button>'
 }
 function issueList(a, withHours=true) {
-  const groups = [['Cobertura pendiente', a.gaps.filter(g => g.target.kind !== 'event')], ['Refuerzos pendientes de eventos', a.gaps.filter(g => g.target.kind === 'event')], ['Reglas obligatorias', a.issues.filter(i => i.kind === 'hard')], ['Preferencias pendientes', a.issues.filter(i => i.kind === 'soft')], ['Diferencias de contrato', withHours ? a.issues.filter(i => i.kind === 'hours') : []]];
+  const groups = [['Cobertura pendiente', a.gaps.filter(g => g.target.kind !== 'event')], ['Refuerzos pendientes de eventos', a.gaps.filter(g => g.target.kind === 'event')], ['Reglas obligatorias', a.issues.filter(i => i.kind === 'hard')], ['Puestos y rotación',a.issues.filter(i => ['role','rotation','rotation-warning'].includes(i.kind))], ['Preferencias pendientes', a.issues.filter(i => i.kind === 'soft')], ['Diferencias de contrato', withHours ? a.issues.filter(i => i.kind === 'hours') : []]];
   return '<div class="issues">' + (!a.nTargets ? '<p class="note">Aún no hay mínimos de personal. Puedes definirlos en Cobertura.</p>' : '') + (a.blank ? '<p class="note">' + a.blank + ' casillas pendientes de asignar.</p>' : '') + groups.filter(g => g[1].length).map(([name, arr]) => '<h3>' + E(name) + '</h3><ul>' + arr.map(x => '<li>' + E(x.text) + '</li>').join('') + '</ul>').join('') + (a.nTargets && !a.blank && !groups.some(g => g[1].length) ? '<p class="note">Todas las comprobaciones de esta semana están cubiertas.</p>' : '') + '</div>'
 }
 function dashboard() {
@@ -527,11 +529,18 @@ function dashboard() {
     locked = Object.values(week.plan).flat().filter(c => c?.lock).length;
   const acts = btn('Exportar', 'export', 'down') + (week.closed ? btn('Reabrir horario', 'weekstatus', 'edit') : btn('Mínimos por turno', 'coverage-minima', 'layers') + btn('Generar horario', 'generate', 'spark') + btn('Guardar como definitivo', 'weekstatus', 'check', 'primary'));
   const kpis = metric('Equipo', week.team.length, 'Personas en el cuadrante', 'team', 'nav', 'team') + metric('Horas asignadas', C.hours(a.assigned) + ' h', 'De ' + C.hours(a.contract) + ' h contratadas', 'clock', 'audit') + metric('Cobertura', a.nTargets ? Math.min(g ? 99 : 100, Math.round(a.met * 100 / a.nTargets)) + ' %' : '—', a.nTargets ? (g ? g + (g === 1 ? ' aviso de cobertura' : ' avisos de cobertura') : 'Mínimos cubiertos') : 'Configurar mínimos', 'layers', a.nTargets ? 'audit' : 'nav', a.nTargets ? '' : 'coverage') + metric('Eventos', week.events.length, week.events.length ? 'Previstos esta semana' : 'Sin eventos previstos', 'event', 'nav', 'events');
-  const grid = '<div class="scroll"><table class="roster"><thead><tr><th class="person">Empleado</th>' + C.days.map((n, d) => '<th class="' + (d >= 5 ? 'weekend' : '') + '">' + E(n) + '<b>' + Number(C.add(week.key, d).slice(8)) + '</b></th>').join('') + '<th class="balance">Horas<br>semanales</th></tr></thead><tbody>' + week.team.map(p => {
+  const toolbar = week.closed ? '' : '<div class="roster-tools">' +
+    btn('Añadir a esta semana','roster-add','plus','small') + btn('Quitar selección','roster-remove','trash','small','','',true) +
+    btn('Rotación','rotation','history','small') + '</div>';
+  const allCheck = week.closed ? '' : '<input type="checkbox" id="roster-all" aria-label="Seleccionar todo el cuadrante"> ';
+  const grid = toolbar + '<div class="scroll"><table class="roster"><thead><tr><th class="person">' + allCheck + 'Empleado</th>' + C.days.map((n, d) => '<th class="' + (d >= 5 ? 'weekend' : '') + '">' + E(n) + '<b>' + Number(C.add(week.key, d).slice(8)) + '</b></th>').join('') + '<th class="balance">Horas<br>semanales</th></tr></thead><tbody>' + C.orderedTeam(week,st).map(p => {
     const done = C.total(week, p.id, map);
-    return '<tr><td class="person">' + person(p) + '</td>' + C.days.map((_, d) => {
+    const {color} = C.roleStyle(st,p.role);
+    const style = color ? ' class="role-row" style="--row-color:' + color + ';--row-ink:' + C.contrastInk(color) + '"' : '';
+    const select = week.closed ? '' : '<input type="checkbox" name="roster-person" value="' + E(p.id) + '" aria-label="Seleccionar a ' + E(p.name) + '">';
+    return '<tr' + style + '><td class="person"><div class="roster-person">' + select + person(p) + '</div>'  + '</td>' + C.days.map((_, d) => {
       const c = C.cell(week, p.id, d),
-        s = map[c?.s];
+        s = C.assignedShift(week,p.id,d,map);
       return '<td><button class="shiftcell ' + (s ? '' : 'blank') + '" style="' + (s ? tone(s) : '') + '" type="button" data-do="cell" data-a="' + E(p.id) + '" data-b="' + d + '" aria-label="' + E(p.name + ', ' + C.days[d] + ', ' + (s ? s.name : 'sin asignar') + (c?.lock ? ', bloqueado' : '')) + '" title="' + E(s ? s.name + ' · ' + C.times(s) : 'Asignar turno') + '">' + (c?.lock ? ic('lock') : '') + '<span>' + E(s ? s.name : '＋') + '</span>' + (s?.kind === 'work' ? '<small>' + E(s.parts.length === 1 ? C.times(s) : 'Turno partido') + '</small>' : '') + '</button></td>'
     }).join('') + '<td class="balance ' + (done === p.contract ? 'exact' : done > p.contract ? 'over' : 'under') + '"><b>' + C.hours(done) + ' h</b><small>de ' + C.hours(p.contract) + ' h</small>' + (done > p.contract ? '<small>+' + C.hours(done - p.contract) + ' h extra</small>' : '') + '</td></tr>'
   }).join('') + '</tbody></table></div>';
@@ -550,14 +559,15 @@ handlers.cell = (pid, n) => {
     p = week.team.find(p => p.id === pid),
     old = C.cell(week, pid, d);
   let value = old?.s || '';
-  const choices = [...week.shifts, {
+  const choices = [...week.shifts.filter(s => C.allowed(s,p.role)), {
     id: '',
     name: 'Sin asignar',
     code: '—',
     color: '#777080',
     kind: 'empty'
   }];
-  const body = '<div class="choicegroup">' + choices.map(s => '<button type="button" class="choice" data-shift="' + E(s.id) + '" aria-pressed="' + (s.id === value) + '"><span class="badgecode" style="' + tone(s) + '">' + E(s.code) + '</span><div><strong>' + E(s.name) + '</strong><small>' + E(s.kind === 'empty' ? 'Dejar pendiente' : C.times(s)) + '</small></div></button>').join('') + '</div>' + check('lock', 'Bloquear esta casilla al generar el horario', old ? old.lock : true);
+  const timeBox = '<div id="cell-times" class="stack"></div>';
+  const body = timeBox + '<div class="choicegroup">' + choices.map(s => '<button type="button" class="choice" data-shift="' + E(s.id) + '" aria-pressed="' + (s.id === value) + '"><span class="badgecode" style="' + tone(s) + '">' + E(s.code) + '</span><div><strong>' + E(s.name) + '</strong><small>' + E(s.kind === 'empty' ? 'Dejar pendiente' : C.times(s)) + '</small></div></button>').join('') + '</div>' + check('lock', 'Bloquear esta casilla al generar el horario', old ? old.lock : true);
   if (week.closed)
     return message(p.name + ' · ' + C.days[d], (old ? week.shifts.find(s => s.id === old.s)?.name : 'Sin asignar') + '. La semana está cerrada.');
   modal(p.name + ' · ' + C.days[d], C.fmt(C.add(week.key, d), {
@@ -565,14 +575,43 @@ handlers.cell = (pid, n) => {
     day: 'numeric',
     month: 'long'
   }), body, 'Guardar turno', async f => {
-    await edit(x => C.setCell(x, pid, d, value, value !== '' && f.has('lock')));
+    const base = week.shifts.find(s => s.id === value);
+    if (base && !C.allowed(base,p.role)) throw Error('Elige un turno compatible con el puesto de ' + p.name + '.');
+    const parts = base?.kind === 'work' ? base.parts.map((_,i) => [f.get('start'+i),f.get('end'+i)]) : null;
+    const adjusted = parts && JSON.stringify(parts) !== JSON.stringify(base.parts) ? parts : null;
+    if (adjusted && !C.validateParts({...base,parts})) throw Error('Revisa las entradas, salidas y la duración de la jornada.');
+    await edit(x => C.setCell(x,pid,d,value,value !== '' && f.has('lock'),adjusted));
     toast('Turno guardado')
   }, {
     setup(form) {
+      function renderTimes() {
+        const base = week.shifts.find(s => s.id === value);
+        const box = $('#cell-times');
+        if (base?.kind !== 'work') { box.innerHTML = ''; return; }
+        const parts = (value === old?.s && old.parts) || base.parts;
+        box.innerHTML = parts.map(([a,b],i) => '<div class="fields">' +
+          field(i ? 'Segunda entrada' : 'Entrada',inp('start'+i,a,'time','required')) +
+          field(i ? 'Segunda salida' : 'Salida',inp('end'+i,b,'time','required')) + '</div>').join('') +
+          '<div class="row"><button type="button" class="btn small" id="plus-half">Añadir 30 min a la salida</button>' +
+          '<button type="button" class="textbtn" id="base-time">Usar horario habitual</button></div>';
+        const lock = () => { form.elements.lock.checked = true; };
+        box.oninput = lock;
+        $('#plus-half').onclick = () => {
+          const end = form.elements['end'+(parts.length-1)];
+          if (end.value) end.value = C.hm(C.clock(end.value)+30);
+          lock();
+        };
+        $('#base-time').onclick = () => base.parts.forEach(([a,b],i) => {
+          form.elements['start'+i].value = a; form.elements['end'+i].value = b;
+        });
+      }
+      renderTimes();
       let lockChosen = false;
       form.elements.lock.onchange = () => lockChosen = true;
       $$('[data-shift]', form).forEach(b => b.onclick = () => {
+        if (value === b.dataset.shift) return;
         value = b.dataset.shift;
+        renderTimes();
         if (!lockChosen && value && value !== old?.s)
           form.elements.lock.checked = true;
         $$('[data-shift]', form).forEach(q => q.setAttribute('aria-pressed', String(q === b)));
@@ -581,6 +620,37 @@ handlers.cell = (pid, n) => {
       form.elements.lock.disabled = !value
     }
   })
+};
+document.addEventListener('change',event => {
+  if (!event.target.matches('#roster-all,[name="roster-person"]')) return;
+  const boxes = $$('[name="roster-person"]'), all = $('#roster-all');
+  if (event.target === all) boxes.forEach(b => b.checked = all.checked);
+  const selected = boxes.filter(b => b.checked).length;
+  all.checked = selected > 0 && selected === boxes.length;
+  all.indeterminate = selected > 0 && selected < boxes.length;
+  const button = $('[data-do="roster-remove"]');
+  button.disabled = !selected;
+  button.textContent = selected ? 'Quitar de esta semana (' + selected + ')' : 'Quitar selección';
+});
+handlers['roster-remove'] = () => {
+  const ids = new Set($$('[name="roster-person"]:checked').map(b => b.value));
+  if (!ids.size || w().closed) return;
+  const names = w().team.filter(p => ids.has(p.id)).map(p => p.name);
+  modal('Quitar de esta semana',C.span(w().key),'<p>' + E(names.join(', ')) +
+    '</p><p>Se retirarán sus turnos de esta semana. Podrás volver a añadir sus fichas desde el cuadrante.</p>',
+    'Quitar de esta semana',() => edit(x => C.takeOut(x,ids)));
+};
+handlers['roster-add'] = () => {
+  const week = w();
+  if (week.closed) return;
+  const available = C.availableStaff(week,st.weeks);
+  const list = available.map(({person:p}) => '<label class="check">' + inp('member',p.id,'checkbox') + E(p.name + ' · ' + p.role) + '</label>').join('');
+  modal('Añadir a esta semana',C.span(week.key),(list || '<p>Todas las fichas disponibles ya están en el cuadrante.</p>') +
+    btn('Crear empleado','editperson','plus','small'),available.length ? 'Añadir selección' : '',f => {
+      const ids = new Set(f.getAll('member'));
+      if (!ids.size) throw Error('Selecciona al menos una persona.');
+      return edit(x => C.putBack(x,available.filter(entry => ids.has(entry.person.id))));
+    });
 };
 handlers.generate = () => generateWeek(false);
 handlers['try-extra'] = () => generateWeek(true);
@@ -605,8 +675,8 @@ async function generateWeek(allowExtraOnce) {
     return
   }
   const a = res.audit;
-  const required = a.gaps.filter(g => g.target.kind !== 'event');
-  const warning = required.length ? '<p class="warn"><strong>Cobertura incompleta.</strong> Esta propuesta se puede aplicar como borrador. Revisa los turnos y las horas pendientes.</p>' : '';
+  const required = [...a.gaps.filter(g => g.target.kind !== 'event'),...a.issues.filter(i => ['role','rotation'].includes(i.kind))];
+  const warning = required.length ? '<p class="warn"><strong>Hay condiciones pendientes.</strong> Puedes aplicar el borrador y revisar el detalle.</p>' : '';
   modal('Propuesta de horario', C.span(key), '<div class="row">' + badge(C.hours(a.assigned) + ' h asignadas', 'neutral') + badge(a.extra ? C.hours(a.extra) + ' h extra' : 'Sin horas extra', a.extra ? 'amber' : 'green') + (a.under ? badge(C.hours(a.under) + ' h por debajo de contrato', 'neutral') : '') + badge(!a.nTargets ? 'Sin mínimos de cobertura' : a.gaps.length ? a.gaps.length + (a.gaps.length === 1 ? ' aviso de cobertura' : ' avisos de cobertura') : 'Cobertura completa', a.gaps.length || !a.nTargets ? 'amber' : 'green') + '</div>' + warning + coverageTable(week,res.plan) + proposalTable(week, res.plan) + issueList(a) + (a.gaps.length ? retryExtra : ''), required.length ? 'Aplicar como borrador' : 'Aplicar propuesta', async () => {
     await edit(x => {
       x.plan = res.plan
@@ -628,10 +698,10 @@ handlers.weekstatus = () => {
   const week = w();
   const a = activeAudit();
   const finalizing = !week.closed;
-  const missing = a.gaps.filter(g => g.target.kind !== 'event');
+  const missing = [...a.gaps.filter(g => g.target.kind !== 'event'),...a.issues.filter(i => ['rotation','role'].includes(i.kind))];
   if (finalizing && missing.length) {
-    modal('Falta cobertura para guardar como definitivo', C.span(week.key),
-      '<p class="warn">El horario sigue en borrador. Completa los turnos o revisa los mínimos y el horario de servicio.</p><ul>' +
+    modal('Revisa el cuadrante antes de guardarlo como definitivo', C.span(week.key),
+      '<p class="warn">El horario sigue en borrador. Revisa las condiciones que aparecen a continuación.</p><ul>' +
       missing.map(g => '<li>' + E(g.text) + '</li>').join('') + '</ul>' + btn('Mínimos por turno','coverage-minima','layers'), '', null, {cancelLabel:'Volver al horario'});
     return;
   }
@@ -642,7 +712,8 @@ handlers.weekstatus = () => {
         const x = s.weeks.find(q => q.key === week.key);
         if (finalizing) {
           const findWeek = offset => s.weeks.find(q => q.key === C.add(x.key,offset));
-          if (C.audit(x, findWeek(-7), findWeek(7)).gaps.some(g => g.target.kind !== 'event'))
+          const review = C.audit(x,findWeek(-7),findWeek(7),s.weeks);
+          if (review.gaps.some(g => g.target.kind !== 'event') || review.issues.some(i => ['rotation','role'].includes(i.kind)))
             throw Error('Hay turnos o franjas de servicio pendientes. Revisa la cobertura.');
           x.serviceHours ??= Array(7).fill(null);
         }

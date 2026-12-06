@@ -164,11 +164,11 @@ const Excel = (() => {
     const xfs = [xf(0, 0), xf(1, 2), xf(2, 3), xf(0, 0, 2), ...colors.map((_, i) => xf(2, 4 + i))];
     return decl + '<styleSheet xmlns="' + main + '"><fonts count="3"><font><sz val="11"/><name val="Calibri"/></font><font><b/><color rgb="FFFFFFFF"/><sz val="14"/><name val="Calibri"/></font><font><b/><color rgb="FF34253D"/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="' + fills.length + '">' + fills.join('') + '</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="' + xfs.length + '">' + xfs.join('') + '</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'
   }
-  function write(weeks, store) {
+  function write(weeks, store, state={roles:[]}) {
     const C = Core,
       files = {},
       names = [],
-      palette = [...new Set(weeks.flatMap(w => w.shifts.map(s => s.color)))],
+      palette = [...new Set([...weeks.flatMap(w => w.shifts.map(s => s.color)),...(state.roleStyles || []).map(s => s.color)])],
       cat = [['Semana', 'Código', 'Nombre', 'Tipo', 'Entrada 1', 'Salida 1', 'Entrada 2', 'Salida 2', 'Pausa (min)', 'Horas computables', 'Color'].map(v => cell(v, 2))];
     for (const w of weeks) {
       const map = C.shiftMap(w),
@@ -179,14 +179,16 @@ const Excel = (() => {
       const rows = [[cell(store + ' · Cuadrante semanal', 1)], [cell(C.span(w.key) + ' · ' + C.scheduleStatus(w), 2)], [], head.map(x => cell(x, 2))];
       let h = 0,
         contract = 0;
-      for (const p of w.team) {
+      for (const p of C.orderedTeam(w,state)) {
         const sum = C.total(w, p.id, map);
         h += sum;
         contract += p.contract;
-        rows.push([p.name, p.role, ...C.days.map((_, d) => {
-          const s = map[C.cell(w, p.id, d)?.s];
-          return s ? cell(s.code, 4 + palette.indexOf(s.color)) : ''
-        }), cell(sum / 60, 3), cell(p.contract / 60, 3), cell((sum - p.contract) / 60, 3)])
+        const color = C.roleStyle(state,p.role).color, roleFill = color ? 4 + palette.indexOf(color) : 0;
+        rows.push([cell(p.name,roleFill),cell(p.role,roleFill), ...C.days.map((_, d) => {
+          const entry = C.cell(w,p.id,d), s = C.assignedShift(w,p.id,d,map);
+          const value = entry?.parts ? s.code + ' | ' + C.times(s) : s?.code || '';
+          return cell(value,roleFill || (s ? 4 + palette.indexOf(s.color) : 0))
+        }), cell(sum / 60,roleFill || 3), cell(p.contract / 60,roleFill || 3), cell((sum-p.contract)/60,roleFill || 3)])
       }
       rows.push([cell('Total equipo', 2), ...Array(8).fill(null), cell(h / 60, 3), cell(contract / 60, 3), cell((h - contract) / 60, 3)], [], [cell('Leyenda', 2), cell('Turno', 2), cell('Horario', 2), cell('Horas', 2)]);
       w.shifts.forEach(s => {

@@ -3,6 +3,9 @@
 Turnos Bell ayuda a la persona que prepara los horarios a saber quién trabaja, cuántas horas lleva y qué turnos necesitan más gente. Funciona en Windows de 64 bits con Microsoft Edge instalado.
 
 - Define el tamaño del equipo, crea los tipos de puestos y elige uno por empleado junto a sus horas contratadas. Crea aperturas, cierres de madrugada, turnos intermedios o partidos, días libres y vacaciones.
+- Ordena las filas por puesto y elige su color. Puedes reservar cada horario para uno o varios puestos y usar un mínimo de personal compartido entre aperturas, intermedios o cierres alternativos.
+- Ajusta cuántas semanas se consultan para rotar los turnos y libres. Si la tienda reparte fines de semana completos, indica la frecuencia y cuántas personas pueden coincidir.
+- Desde el cuadrante, amplía media hora una jornada, cambia su entrada o salida y añade o retira varias personas de esa semana.
 - Combina reglas generales y personales. Puedes marcar a varias personas y añadirles una misma condición de una vez. Por ejemplo, Ana puede trabajar solo en apertura, tener fijos los lunes y martes, y librar dos días por semana. También puedes indicar preferencias para fechas concretas.
 - Define el mínimo de personas por turno, día y puesto. El cuadrante empieza pidiendo una por cada turno de trabajo y señala cualquier franja sin personal entre la apertura y el cierre. Los eventos permiten prever refuerzos a horas concretas.
 - Genera una propuesta, revisa las incompatibilidades y decide qué cambios aplicar. Puedes bloquear casillas editadas a mano, revisar las horas extra o pendientes y guardar la semana como definitiva.

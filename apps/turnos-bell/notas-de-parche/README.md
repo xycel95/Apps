@@ -1,5 +1,14 @@
 # Notas de parche
 
+## 1.5.0 · 6 de diciembre de 2026
+
+- Ordena los puestos por posición y elige un color para las filas de cada puesto.
+- Etiqueta cada horario como apertura, intermedio o cierre y elige los puestos que pueden hacerlo. Los mínimos pueden ser por horario o compartidos entre alternativas.
+- El generador utiliza ocho semanas de historial por defecto. Puedes ajustar el periodo para repartir los tipos de turno y variar los días libres.
+- Programa un sábado y domingo de descanso cada cierto número de semanas, con reparto automático o un máximo de personas que pueden coincidir. La revisión muestra los conflictos.
+- Cambia la entrada o salida desde una casilla, o añade media hora con un botón. El ajuste queda fijado para esa persona y fecha y se refleja en horas, cobertura, Excel e impresión.
+- Añade o quita varias personas desde el cuadrante semanal. Al recuperar una ficha se reconoce a la misma persona en el histórico.
+
 ## 1.4.0 · 5 de diciembre de 2026
 
 - **Mínimos por turno** en el cuadrante y en Cobertura. Empieza con una persona por turno de trabajo cada día. Puedes cambiar cada cifra, dejar un turno opcional con 0 y añadir requisitos por puesto.

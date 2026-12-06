@@ -25,7 +25,7 @@ handlers.excelout = () => {
   })]), week.key.slice(0, 7))) + '<small>Se incluyen las semanas cuyo lunes pertenece a este mes.</small></div>', 'Descargar Excel', f => {
     const monthly = f.get('scope') === 'month',
       q = monthly ? orderWeeks().filter(x => x.key.startsWith(f.get('month'))) : [week];
-    download(Excel.write(q, st.store), 'Cuadrante_' + (monthly ? f.get('month') : week.key) + '.xlsx');
+    download(Excel.write(q,st.store,st), 'Cuadrante_' + (monthly ? f.get('month') : week.key) + '.xlsx');
     toast('Archivo Excel preparado')
   }, {
     setup(form) {
@@ -82,7 +82,7 @@ handlers['local-recovery'] = async () => {
 };
 function printModel(week, scope, d, pid) {
   const sm = C.shiftMap(week),
-    team = scope === 'person' ? week.team.filter(p => p.id === pid) : week.team,
+    team = C.orderedTeam(week,st).filter(p => scope !== 'person' || p.id === pid),
     store = st.store;
   let title = C.span(week.key),
     heads = [],
@@ -98,9 +98,9 @@ function printModel(week, scope, d, pid) {
     heads = ['Empleado', 'Puesto', 'Turno', 'Horario', 'Horas'];
     const list = team.map(p => ({
       p,
-      s: sm[C.cell(week, p.id, d)?.s]
-    })).sort((a, b) => (C.segments(a.s)[0]?.[0] ?? 2000) - (C.segments(b.s)[0]?.[0] ?? 2000) || a.p.name.localeCompare(b.p.name, 'es'));
-    rows = list.map(({p, s}) => [{
+      s: C.assignedShift(week,p.id,d,sm)
+    })).sort((a, b) => C.roleStyle(st,a.p.role).order - C.roleStyle(st,b.p.role).order || (C.segments(a.s)[0]?.[0] ?? 2000) - (C.segments(b.s)[0]?.[0] ?? 2000) || a.p.name.localeCompare(b.p.name, 'es'));
+    rows = list.map(({p,s}) => [{
       t: p.name
     }, {
       t: p.role
@@ -111,14 +111,14 @@ function printModel(week, scope, d, pid) {
       t: s ? C.times(s) : '—'
     }, {
       t: C.hours(C.minutes(s)) + ' h'
-    }])
+    }].map(c => ({...c,color:C.roleStyle(st,p.role).color || c.color})))
   }
   else if (scope === 'person') {
     const p = team[0];
     title = p.name + ' · ' + C.span(week.key);
     heads = ['Día', 'Turno', 'Horario', 'Horas'];
     rows = C.days.map((n, d) => {
-      const s = sm[C.cell(week, p.id, d)?.s];
+      const s = C.assignedShift(week,p.id,d,sm);
       return [{
         t: n + ' ' + C.fmt(C.add(week.key, d), {
           day: '2-digit',
@@ -140,7 +140,7 @@ function printModel(week, scope, d, pid) {
       t: p.name,
       sub: p.role
     }, ...C.days.map((_, d) => {
-      const s = sm[C.cell(week, p.id, d)?.s],
+      const s = C.assignedShift(week,p.id,d,sm),
         [t, sub] = describe(s);
       return {
         t,
@@ -150,6 +150,12 @@ function printModel(week, scope, d, pid) {
     }), {
       t: C.hours(C.total(week, p.id, sm)) + ' h'
     }])
+  }
+  if (scope === 'week' || scope === 'person') {
+    rows.forEach((row,i) => {
+      const color = C.roleStyle(st,team[scope === 'person' ? 0 : i].role).color;
+      if (color) row.forEach(cell => cell.color = color);
+    });
   }
   return {
     store,
@@ -269,7 +275,7 @@ async function imageReport(model, name) {
 }
 function reportDialog(mode) {
   const week = w();
-  modal(mode === 'png' ? 'Guardar imagen' : 'Imprimir cuadrante', mode === 'png' ? 'Imagen PNG del horario seleccionado.' : 'En la ventana de impresión puedes elegir una impresora o «Guardar como PDF».', field('Qué quieres exportar', sel('scope', [['week', 'Semana completa'], ['day', 'Un día concreto'], ['person', 'Horario individual']], 'week')) + '<div id="print-day">' + field('Día', sel('day', C.days.map((n, d) => [d, n + ' ' + C.fmt(C.add(week.key, d))]), 0)) + '</div><div id="print-person">' + field('Empleado', sel('person', week.team.map(p => [p.id, p.name]), week.team[0].id)) + '</div>', mode === 'png' ? 'Descargar imagen' : 'Abrir impresión', async f => {
+  modal(mode === 'png' ? 'Guardar imagen' : 'Imprimir cuadrante', mode === 'png' ? 'Imagen PNG del horario seleccionado.' : 'En la ventana de impresión puedes elegir una impresora o «Guardar como PDF».', field('Qué quieres exportar', sel('scope', [['week', 'Semana completa'], ['day', 'Un día concreto'], ...(week.team.length ? [['person','Horario individual']] : [])], 'week')) + '<div id="print-day">' + field('Día', sel('day', C.days.map((n, d) => [d, n + ' ' + C.fmt(C.add(week.key, d))]), 0)) + '</div><div id="print-person">' + field('Empleado', sel('person', week.team.map(p => [p.id, p.name]), week.team[0]?.id || '')) + '</div>', mode === 'png' ? 'Descargar imagen' : 'Abrir impresión', async f => {
     const m = printModel(week, f.get('scope'), Number(f.get('day')), f.get('person'));
     if (mode === 'png') {
       await imageReport(m, 'Cuadrante_' + week.key + '_' + (m.scope === 'week' ? 'semana' : m.scope === 'day' ? C.days[Number(f.get('day'))] : 'individual') + '.png');
@@ -436,7 +442,15 @@ function importReview(rows, key, cat, fallback) {
   const existing = byKey(key),
     base = existing || (orderWeeks().filter(x => x.key < key).at(-1) || w()),
     preview = existing ? C.copy(existing) : C.nextWeek(base, key);
-  const values = [...new Set(rows.flatMap(r => r.cells).filter(Boolean))],
+  function excelEntry(value) {
+    const split = value.lastIndexOf(' | ');
+    if (split > 0) {
+      const parts = timesFrom(value.slice(split+3));
+      if (parts) return {code:value.slice(0,split),parts};
+    }
+    return {code:value,parts:null};
+  }
+  const values = [...new Set(rows.flatMap(r => r.cells.map(v => excelEntry(v).code)).filter(Boolean))],
     defs = new Map();
   const matchSig = s => JSON.stringify([s.kind, s.parts, s.pause, s.credit]);
   const matchShift = v => preview.shifts.find(s => [s.code, s.name, C.times(s)].some(n => C.norm(n) === C.norm(v)) || (timesFrom(v) && JSON.stringify(s.parts) === JSON.stringify(timesFrom(v))));
@@ -513,7 +527,13 @@ function importReview(rows, key, cat, fallback) {
           if (r.contract !== null)
             p.contract = r.contract
         }
-        r.cells.forEach((v, d) => C.setCell(week, p.id, d, codes.get(v) || '', f.has('lock')))
+        r.cells.forEach((v,d) => {
+          const {code,parts} = excelEntry(v), sid = codes.get(code), shift = week.shifts.find(s => s.id === sid);
+          if (shift && !C.allowed(shift,p.role)) throw Error(p.name + ' · ' + C.days[d] + ' · el turno no admite su puesto.');
+          if (parts && shift && (shift.kind !== 'work' || !C.validateParts({...shift,parts})))
+            throw Error(p.name + ' · ' + C.days[d] + ' · revisa el horario personalizado.');
+          C.setCell(week,p.id,d,sid || '',f.has('lock'),shift ? parts : null);
+        })
       });
       state.active = key
     });

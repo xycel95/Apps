@@ -453,3 +453,105 @@ check('borradores y definitivos de la versión anterior conservan los datos orig
   const next=C.nextWeek(w,C.add(w.key,7));assert.equal(C.targets(next).filter(t=>t.kind==='base').length,14);
   assert.equal(w.serviceHours,undefined);assert.equal(w.closed,true);
 });
+
+
+check('grupo de apertura, puestos compatibles y mínimo compartido o por horario', () => {
+  const w=blank(); w.shifts=w.shifts.filter(s=>['open','off'].includes(s.id));
+  const first=w.shifts[0]; first.roles=['Gerencia']; first.parts=[['08:00','16:00']];
+  w.shifts.push({...first,id:'ap2',family:'open',name:'Apertura equipo',code:'AE',roles:['Equipo'],parts:[['09:00','17:00']]});
+  w.team=[p('g','Gerencia',2400,'Gerencia'),p('e','Equipo',2400)];
+  w.rules=[rule('e','fixed',{days:[0],shift:'open'})]; w.rest=0;
+  w.needs=[{id:'comun',shift:'grupo:open',role:'',counts:[1,0,0,0,0,0,0]}];
+  C.validate(wrap(w));
+  const result=solve(w); assert.equal(result.plan.e[0].s,'ap2'); assert.equal(result.audit.gaps.length,0);
+  assert.deepEqual(Array.from(C.serviceRange(w,0)),[540,960]);
+  assert.equal(C.targets(w).filter(t=>t.kind==='base').length,1);
+  C.setCell(w,'e',0,'open',true);
+  assert.ok(C.audit(w).issues.some(i=>i.kind==='role'));
+  assert.ok(solve(w).errors.some(t=>t.includes('Equipo')));
+  C.setCell(w,'e',0,'ap2',true);
+  w.needs=[...zeroMinimums(w)]; w.needs.forEach(n=>n.counts[0]=1);
+  assert.ok(C.audit(w).gaps.some(g=>g.target.shift==='open'));
+  w.rules[0].exact=true;
+  assert.ok(solve(w).errors);
+});
+
+check('ajuste individual de jornada, cobertura por minutos y regeneración', () => {
+  const w=blank();w.team=w.team.slice(0,1);w.shifts=w.shifts.filter(s=>s.id==='open'||s.id==='off');
+  w.needs=zeroMinimums(w); w.shifts[0].parts=[['09:00','17:30']]; w.team[0].contract=540; w.rest=0;
+  C.setCell(w,'ana',0,'open',false,[['09:00','18:00']]);
+  w.serviceHours[0]={start:'09:00',end:'18:00'};
+  const a=C.audit(w); assert.equal(a.assigned,540); assert.equal(a.gaps.length,0);
+  const r=solve(w); assert.equal(r.plan.ana[0].parts[0][1],'18:00');assert.equal(r.audit.assigned,540);
+  const next=C.nextWeek(w,C.add(w.key,7),true);
+  assert.equal(C.cell(next,'ana',0).parts,undefined);assert.equal(C.minutes(next.shifts[0]),510);
+  assert.equal(C.validate(wrap(w)).weeks[0].plan.ana[0].lock,true);
+  C.setCell(w,'ana',0,'open',true,[['09:00','12:00'],['14:00','17:00']]);
+  assert.ok(C.audit(w).gaps.some(g=>g.target.a===720 && g.target.b===840));
+  C.setCell(w,'ana',0,'open',true,[['09:00','09:00']]);
+  assert.throws(()=>C.validate(wrap(w)));
+});
+
+check('selección semanal reversible, identidad y reglas de personas con igual nombre', () => {
+  const w=blank(); w.team[1].name=w.team[0].name;
+  w.rules=[rule('ana','work',{days:[0]}),rule('l','work',{days:[1]})];
+  const before=JSON.stringify(w.team);const ids=new Set(['ana','l']);
+  C.takeOut(w,ids);assert.equal(w.rules.length,0);
+  const avail=C.availableStaff(w,[w]);assert.equal(avail.length,2);
+  const next=C.nextWeek(w,C.add(w.key,7)); assert.equal(next.team.length,5);assert.equal(next.rules.length,2);
+  C.putBack(w,avail);C.putBack(w,avail);assert.equal(w.team.length,5);assert.equal(w.rules.length,2);
+  assert.deepEqual(w.team.map(p=>p.id).sort(),JSON.parse(before).map(p=>p.id).sort());
+  C.takeOut(w,new Set(w.team.map(p=>p.id)));C.validate(wrap(w));assert.ok(solve(w).errors);
+});
+
+check('ocho semanas, dos fines de semana libres simultáneos y rotación por persona', () => {
+  let w=blank();w.team=Array.from({length:8},(_,i)=>p('p'+i,'Persona '+i));
+  w.shifts=w.shifts.filter(s=>s.id==='open'||s.id==='off');
+  w.rotation={lookback:8,every:4,cap:2,since:w.key};w.needs=zeroMinimums(w);
+  w.needs[0].counts.fill(3);w.teamRules=[{...rule('','offCount',{op:'eq',n:2})}];delete w.teamRules[0].person;
+  const history=[];
+  for(let n=0;n<8;n++){
+    const r=solve(w,history.at(-1),null,()=>{},history);
+    assert.ok(r.plan,JSON.stringify(r.errors)); assert.equal(r.audit.gaps.length,0);
+    assert.equal(r.audit.issues.filter(i=>i.kind==='rotation').length,0);
+    w.plan=r.plan;
+    assert.equal(w.team.filter(p=>w.plan[p.id][5].s==='off' && w.plan[p.id][6].s==='off').length,2);
+    history.push(w); w=C.nextWeek(w,C.add(w.key,7));
+  }
+  for(let i=0;i<5;i++) for(const p of w.team)
+    assert.ok(history.slice(i,i+4).some(v=>[5,6].every(d=>v.plan[p.id][d].s==='off')));
+  w.rotation.cap=1;assert.ok(C.audit(w,null,null,history).issues.some(i=>i.text.includes('8 personas')));
+});
+
+check('la repetición por día usa varias semanas y conserva los turnos fijos', () => {
+  const w=blank(); w.team=[p('a','Persona',2400)]; w.shifts=w.shifts.filter(s=>['open','off'].includes(s.id));w.needs=zeroMinimums(w);
+  const history=Array.from({length:6},(_,i)=>C.nextWeek(w,C.add(w.key,-7*(i+1))));
+  for(const past of history) for(let d=0;d<7;d++) C.setCell(past,'a',d,[1,2].includes(d)?'off':'open');
+  const r=solve(w,null,null,()=>{},history); assert.equal(C.total({...w,plan:r.plan},'a'),2400);
+  assert.equal(r.plan.a[1].s,'open'); assert.equal(r.plan.a[2].s,'open');
+  w.rules=[rule('a','fixed',{days:[1,2],shift:'off'})];const fixed=solve(w,null,null,()=>{},history);
+  assert.equal(fixed.plan.a[1].s,'off');assert.equal(fixed.plan.a[2].s,'off');
+});
+
+
+check('regla de fin de semana incompatible identifica día, puesto y bloqueo', () => {
+  const w=blank();w.team=w.team.slice(0,1);w.shifts=w.shifts.filter(s=>['open','off'].includes(s.id));
+  w.rotation={lookback:4,every:2,cap:1,since:C.add(w.key,-7)};
+  w.needs=zeroMinimums(w);C.setCell(w,'ana',5,'open',true);
+  const prev=C.nextWeek(w,C.add(w.key,-7));C.setCell(prev,'ana',5,'open');
+  const r=solve(w,prev);assert.ok(r.plan);
+  assert.match(r.audit.issues.find(i=>i.kind==='rotation').text,/Ana · Equipo.*Sábado.*casilla bloqueada/);
+  const empty=C.nextWeek(w,C.add(w.key,-14));
+  assert.equal(C.personHistory(w,w.team[0],[empty]).due,false);
+});
+
+check('orden, color y cobertura real con mínimos compartidos por grupo', () => {
+  const w=blank();const state=wrap(w);state.roles=['Cocina','Equipo'];state.roleStyles=[{role:'Cocina',order:1,color:'#222233'}];
+  assert.equal(C.orderedTeam(w,state)[0].role,'Cocina');assert.equal(C.contrastInk('#222233'),'#ffffff');
+  assert.equal(C.contrastInk('#ffee00'),'#000000');C.validate(state);
+  w.shifts=w.shifts.filter(s=>['open','off'].includes(s.id));
+  w.shifts.push({...w.shifts[0],id:'otro',family:'open',code:'A2'});
+  w.needs=[{id:'comun',shift:'grupo:open',role:'',counts:[3,0,0,0,0,0,0]},
+    {id:'propio',shift:'open',role:'',counts:[1,0,0,0,0,0,0]}];
+  assert.equal(C.forecast(w,w.key,'09:00','12:00'),3);
+});

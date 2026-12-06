@@ -10,6 +10,14 @@
 
 El menú **Tipos de puestos** mantiene la lista del restaurante. Empiezas con Gerencia y Equipo. Puedes añadir, por ejemplo, Caja o Cocina y usarlos también en Cobertura y Eventos. Al retirar un puesto, los cuadrantes ya guardados conservan sus asignaciones. Si actualizas de una versión anterior, se recuperan los nombres que ya utilizabas.
 
+En **Tipos de puestos → Editar**, elige la posición de cada puesto y su color. La posición 1 aparece arriba. El color se aplica a la fila completa en el cuadrante. Al imprimir o exportar, el fondo se aclara para facilitar la lectura.
+
+## Aperturas, intermedios y cierres con distintos horarios
+
+En **Tipos de turno**, asigna a cada horario un grupo y marca los puestos que pueden hacerlo. Puedes dejarlo disponible para todos. Por ejemplo, crea dos aperturas y permite la de las 08:00 a Gerencia y la de las 09:00 a Equipo. En una regla personal puedes elegir **Apertura · cualquier horario compatible** o un horario concreto.
+
+En **Mínimos por turno → Mínimos compartidos por grupo**, marca el grupo y escribe cuántas personas hacen falta cada día. Con un mínimo compartido de 1, cualquiera de las aperturas compatibles cuenta. Si necesitas personal en ambas, indica sus mínimos individuales. Puedes combinar un mínimo conjunto con una dotación específica por puesto. Para garantizar la atención desde una hora concreta, fija el horario de servicio del día.
+
 ## Reglas generales y personales
 
 En **Equipo y reglas → Reglas generales** puedes poner una condición para cada miembro de la plantilla, por ejemplo, un mínimo de dos días libres. También se aplica a personas que añadas después. Las reglas personales se suman a las generales. Si dos condiciones obligatorias chocan, la propuesta identifica a quién afectan para que puedas corregirlas.
@@ -39,6 +47,17 @@ En **Eventos** introduce la fecha y la franja. Por ejemplo, si normalmente neces
 Pulsa **Generar horario**, revisa la propuesta y pulsa **Aplicar propuesta**. Los candados protegen las casillas que fijes manualmente. El generador busca primero una propuesta dentro de los contratos. Si falta cobertura o un bloqueo o una regla obligatoria exige más horas, puede proponer extras. Verás el total de horas extra y quién queda por encima o por debajo antes de aplicar el horario. En **Cobertura → Descanso y contrato** puedes dejar el contrato como tope estricto y probar las extras de forma puntual cuando falte personal. Si falta personal en un turno requerido o hay un hueco durante el servicio, puedes **Aplicar como borrador**. Para guardar el horario como definitivo, completa la cobertura o corrige los mínimos. Los refuerzos previstos por eventos aparecen aparte en la revisión.
 
 Usa **Nueva semana** para partir de otra existente. Puedes copiar sus asignaciones o empezar con el cuadrante en blanco. Los cambios se guardan al trabajar. El **Histórico** reúne las semanas por año y mes. Pulsa **Guardar como definitivo** en la parte superior del cuadrante y confirma. Si eliges **Seguir en borrador**, podrás continuar editándolo. Un horario definitivo queda marcado en la pantalla, el histórico y las exportaciones. Usa **Reabrir horario** para volver a editarlo.
+
+## Rotación y fines de semana
+
+Pulsa **Rotación** en el cuadrante o en **Equipo y reglas**. El historial inicial es de ocho semanas y puedes elegir entre una y 52. El generador mira los cuadrantes anteriores de esa tienda, presta más atención a los recientes e intenta alternar las aperturas, intermedios, cierres y días libres de cada persona. Volver a generar la semana abierta cuenta como una sola semana.
+
+Activa **Repartir fines de semana completos de descanso** y elige la frecuencia. Un fin de semana completo cuenta cuando la misma persona tiene asignado un turno de tipo Libre tanto el sábado como el domingo. Puedes indicar un máximo de personas a la vez o dejarlo vacío para que se calcule. Con ocho personas y un plazo de cuatro semanas, el objetivo es que dos personas diferentes libren cada fin de semana. La revisión identifica a quién le falta el descanso o si se supera el cupo. Los días fijos, los bloqueos, el descanso entre jornadas y la cobertura condicionan el reparto.
+
+## Cambios desde el cuadrante
+
+- Pulsa una casilla de trabajo para editar la entrada o la salida. **Añadir 30 min a la salida** amplía el último tramo. Un cambio puntual queda fijado para esa persona y fecha. El total, la cobertura y las exportaciones usan las horas editadas. **Usar horario habitual** recupera los tramos del turno.
+- Marca las casillas junto a los nombres y pulsa **Quitar de esta semana**. **Añadir a esta semana** recupera varias fichas de una vez con su identidad y sus reglas aplicables. También puedes crear una ficha. Las personas retiradas siguen disponibles al preparar otras semanas.
 
 ## Excel, corcho y cambio de ordenador
 

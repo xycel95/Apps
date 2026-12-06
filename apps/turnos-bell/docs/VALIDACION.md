@@ -1,4 +1,14 @@
-# Comprobaciones de Turnos Bell 1.4.0
+# Comprobaciones de Turnos Bell 1.5.0
+
+- Pasaron 30 pruebas del modelo y del generador. Se probaron aperturas alternativas, permisos por puesto, reglas de turno fijo, mínimos individuales y de grupo, jornadas partidas, ajustes de tiempo y recuperación de fichas.
+- Se generaron ocho semanas consecutivas para ocho empleados, con un fin de semana libre cada cuatro semanas y un cupo de dos. Las cinco ventanas consecutivas de cuatro semanas incluyeron a las ocho personas. Los casos con cupo insuficiente o un sábado bloqueado mostraron sus avisos.
+- En WebKit sobre Linux se abrió una copia con la estructura anterior y se cambió la posición y el color de un puesto. Se modificó una salida de 17:30 a 18:00 desde la casilla y el ajuste sobrevivió a la generación. El equipo semanal permitió retirar y recuperar dos fichas con el mismo nombre y diferentes identidades.
+- Se recorrieron los formularios de puestos permitidos, mínimos compartidos y rotación. Se comprobó el horario efectivo en la preparación de la impresión, en el Excel generado y leído de nuevo, en la copia JSON y en los datos guardados en IndexedDB.
+- Se compiló el ejecutable Windows x64 y se comprobó que contiene la interfaz ensayada y el recurso de versión 1.5.0. Pasaron los ensayos del actualizador con el ejecutable y los servicios simulados, y los de cierre de la aplicación.
+
+La ejecución completa en un equipo Windows con Microsoft Edge sigue pendiente.
+
+## Comprobaciones de Turnos Bell 1.4.0
 
 Se reprodujo un horario con turnos vacíos en la 1.3.0 y se probó la corrección con el código incorporado al ejecutable de Windows.
 

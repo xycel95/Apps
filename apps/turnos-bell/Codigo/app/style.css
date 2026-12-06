@@ -1718,3 +1718,21 @@ details summary {
   :root[data-tema] { color-scheme: light !important; background: #fff; }
   .desktop-tools,.welcome-tools { display: none !important; }
 }
+
+[hidden] { display: none !important; }
+.roster-tools, .roster-person, .role-options { display:flex; align-items:center; gap:10px; }
+.roster-tools, .role-options { flex-wrap:wrap; }
+.roster-tools { padding:9px 14px; border-bottom:1px solid var(--line); }
+.roster-person input { flex:none; }
+.role-swatch { display:inline-block; width:1em; height:1em; border:1px solid #8888; border-radius:3px; margin-right:8px; vertical-align:middle; }
+.roster tr.role-row > td, .roster tr.role-row:hover > td {
+  background:var(--row-color); color:var(--row-ink);
+}
+.roster tr.role-row .emp small, .roster tr.role-row .balance small,
+.roster tr.role-row .balance b, .roster tr.role-row .shiftcell.blank {
+  color:var(--row-ink);
+}
+.roster tr.role-row .shiftcell.blank { background:transparent; border-color:currentColor; }
+.role-options { padding-top:9px; }
+.shift-roles, .modbody fieldset { min-width:0; border:1px solid var(--line); border-radius:8px; padding:10px 14px; }
+.modbody legend { padding:0 6px; font-weight:650; }

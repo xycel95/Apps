@@ -52,7 +52,7 @@ const Core = (() => {
   function rolesFromWeeks(weeks) {
     const found = new Set();
     for (const week of weeks)
-      for (const list of [week.team, week.needs, week.events])
+      for (const list of [week.team,(week.inactive || []).map(x => x.person),week.needs,week.events])
         for (const item of list)
           if (item.role?.trim()) found.add(item.role);
     return found.size ? [...found] : defaultRoles();
@@ -67,6 +67,71 @@ const Core = (() => {
     }
     roles.push(name);
     return name;
+  }
+  const families = {open:'Apertura', mid:'Intermedio', close:'Cierre'};
+  const familyOf = s => s?.kind === 'work' ? s.family ?? (Object.hasOwn(families,s.id) ? s.id : '') : '';
+  const familyRef = key => 'grupo:' + key;
+  const isFamily = ref => typeof ref === 'string' && ref.startsWith('grupo:') && Object.hasOwn(families,ref.slice(6));
+  const matches = (s,ref) => !!s && (isFamily(ref) ? familyOf(s) === ref.slice(6) : s.id === ref);
+  const allowed = (s,role) => !s?.roles?.length || s.roles.includes(role);
+  const refName = (w,ref) => isFamily(ref) ? families[ref.slice(6)] + ' · cualquier horario' : w.shifts.find(s => s.id === ref)?.name || '';
+  // Una regla antigua sobre la apertura estándar se amplía al etiquetar variantes.
+  function ruleShift(rule, shifts) {
+    if (rule.exact || !Object.hasOwn(families,rule.shift)) return rule.shift;
+    const original = shifts.find(s => s.id === rule.shift);
+    return familyOf(original) === rule.shift ? familyRef(rule.shift) : rule.shift;
+  }
+  function rulesForWeek(w, person) {
+    return rulesFor(w,person).map(r => r.shift ? {...r,shift:ruleShift(r,w.shifts)} : r);
+  }
+  function roleStyle(state, role) {
+    const index = state.roles?.indexOf(role) ?? -1;
+    return state.roleStyles?.find(s => s.role === role) ||
+      {role, order:index < 0 ? 10000 : index + 1, color:''};
+  }
+  function contrastInk(hex) {
+    const linear = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16) / 255)
+      .map(x => x <= .04045 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    return linear[0]*.2126 + linear[1]*.7152 + linear[2]*.0722 > .179 ? '#000000' : '#ffffff';
+  }
+  function orderedTeam(week,state) {
+    return [...week.team].sort((a,b) => roleStyle(state,a.role).order - roleStyle(state,b.role).order ||
+      a.role.localeCompare(b.role,'es'));
+  }
+  function takeOut(week,ids) {
+    if (week.closed) throw Error('Reabre la semana para cambiar el equipo.');
+    week.inactive ??= [];
+    for (const p of week.team.filter(p => ids.has(p.id))) {
+      week.inactive.push({person:p,rules:week.rules.filter(r => r.person === p.id)});
+      delete week.plan[p.id];
+    }
+    week.rules = week.rules.filter(r => !ids.has(r.person));
+    week.team = week.team.filter(p => !ids.has(p.id));
+  }
+  function availableStaff(week,weeks) {
+    const candidates = new Map((week.inactive || []).map(x => [x.person.id,x]));
+    const other = weeks.filter(w => w.key !== week.key).sort((a,b) =>
+      Number(b.key < week.key) - Number(a.key < week.key) ||
+      (a.key < week.key ? b.key.localeCompare(a.key) : a.key.localeCompare(b.key)));
+    for (const source of other) {
+      for (const person of source.team) if (!candidates.has(person.id))
+        candidates.set(person.id,{person,rules:source.rules.filter(r => r.person === person.id)});
+      for (const entry of source.inactive || []) if (!candidates.has(entry.person.id)) candidates.set(entry.person.id,entry);
+    }
+    for (const p of week.team) candidates.delete(p.id);
+    return [...candidates.values()];
+  }
+  function putBack(week, entries) {
+    if (week.closed) throw Error('Reabre la semana para cambiar el equipo.');
+    for (const {person,rules} of entries) {
+      if (week.team.some(p => p.id === person.id)) continue;
+      week.team.push(copy(person));
+      for (const r of rules) if ((!r.to || r.to >= week.key) &&
+        (!r.shift || week.shifts.some(s => matches(s,ruleShift(r,week.shifts)))) &&
+        !week.rules.some(x => x.id === r.id)) week.rules.push(copy(r));
+    }
+    const ids = new Set(week.team.map(p => p.id));
+    if (week.inactive) week.inactive = week.inactive.filter(x => !ids.has(x.person.id));
   }
   const rulesFor = (week, personId) => [...(week.teamRules || []), ...week.rules.filter(r => r.person === personId)];
   function saveRule(weeks, weekKey, data, {personIds, ruleId, includeLater}) {
@@ -88,7 +153,7 @@ const Core = (() => {
       const recipients = selected ? copies.filter(r => members.has(r.person)) : copies;
       if (!recipients.length) continue;
       const expired = week.key !== weekKey && data.to && data.to < week.key;
-      if (!expired && data.shift && !week.shifts.some(s => s.id === data.shift && (data.type !== 'only' || s.kind === 'work')))
+      if (!expired && data.shift && !week.shifts.some(s => matches(s,ruleShift(data,week.shifts)) && (data.type !== 'only' || s.kind === 'work')))
         throw Error('El turno no está disponible en la semana del ' + fmt(week.key) + '. Puedes desmarcar la actualización de las semanas posteriores.');
       const rules = new Map((week[listKey] || []).map(r => [r.id, r]));
       for (const r of recipients) {
@@ -198,6 +263,7 @@ const Core = (() => {
     w.closed = false;
     w.serviceHours ??= Array(7).fill(null);
     w.events = [];
+    if (w.inactive?.length) putBack(w,[...w.inactive]);
     w.rules = w.rules.filter(r => !r.to || r.to >= key);
     w.teamRules = (w.teamRules || []).filter(r => !r.to || r.to >= key);
     w.plan = assign ? Object.fromEntries(w.team.map(p => [p.id, Array.from({
@@ -214,19 +280,32 @@ const Core = (() => {
   function cell(w, p, d) {
     return w?.plan?.[p]?.[d] || null
   }
-  function setCell(w, p, d, s, lock=false) {
+  function setCell(w, p, d, s, lock=false, parts=null) {
     if (!w.plan[p])
       w.plan[p] = Array(7).fill(null);
     w.plan[p][d] = s ? {
       s,
-      lock
+      lock: parts ? true : lock,
+      ...(parts ? {parts:copy(parts)} : {})
     } : null
   }
   const shiftMap = w => Object.fromEntries(w.shifts.map(s => [s.id, s]));
+  function assignedShift(week,pid,d,map) {
+    const entry = cell(week,pid,d);
+    if (!entry) return null;
+    const shift = map ? map[entry.s] : week.shifts.find(s => s.id === entry.s);
+    return shift && entry.parts ? {...shift,parts:entry.parts} : shift;
+  }
+  function validateParts(shift) {
+    if (!Array.isArray(shift.parts) || shift.parts.length < 1 || shift.parts.length > 2 ||
+      !shift.parts.every(z => Array.isArray(z) && z.length === 2 && isTime(z[0]) && isTime(z[1]) && z[0] !== z[1])) return false;
+    const spans = segments(shift);
+    return spans.at(-1)[1] - spans[0][0] <= 1440 && minutes(shift) > 0;
+  }
   function total(w, p, m=shiftMap(w)) {
     return Array.from({
       length: 7
-    }, (_, d) => minutes(m[cell(w, p, d)?.s])).reduce((a, b) => a + b, 0)
+    }, (_, d) => minutes(assignedShift(w,p,d,m))).reduce((a, b) => a + b, 0)
   }
   function interval(w, r, d) {
     const dt = add(w.key, d);
@@ -249,7 +328,7 @@ const Core = (() => {
     max: 'como máximo'
   };
   function ruleName(r, w) {
-    const s = w.shifts.find(s => s.id === r.shift)?.name || '';
+    const s = refName(w,ruleShift(r,w.shifts));
     const value = {
       fixed: s,
       only: s,
@@ -280,11 +359,11 @@ const Core = (() => {
   function okDaily(r, s) {
     switch (r.type) {
     case 'fixed':
-      return s?.id === r.shift;
+      return matches(s,r.shift);
     case 'ban':
-      return s?.id !== r.shift;
+      return !matches(s,r.shift);
     case 'only':
-      return s?.kind !== 'work' || s.id === r.shift;
+      return s?.kind !== 'work' || matches(s,r.shift);
     case 'work':
       return s?.kind === 'work';
     default:
@@ -296,7 +375,7 @@ const Core = (() => {
     const get = (w, d) => {
       if (!w)
         return null;
-      return w.shifts.find(s => s.id === cell(w, p, d)?.s) || null
+      return assignedShift(w,p,d)
     };
     return {
       key,
@@ -314,7 +393,7 @@ const Core = (() => {
     let n = 0,
       streak = 0,
       peak = 0;
-    const hit = s => r.type === 'shiftCount' ? s?.id === r.shift : r.type === 'maxRun' ? s?.kind === 'work' : s?.kind === 'off';
+    const hit = s => r.type === 'shiftCount' ? matches(s,r.shift) : r.type === 'maxRun' ? s?.kind === 'work' : s?.kind === 'off';
     if (r.type === 'maxRun' && mask[0]) {
       for (let i = 6; i >= 0 && hit(adj.before[i]) && interval({
         key: adj.key
@@ -365,7 +444,7 @@ const Core = (() => {
   function coverageNeeds(week) {
     if (!dailyCoverage(week)) return week.needs;
     const explicit = new Set(week.needs.filter(n => !n.role).map(n => n.shift));
-    const defaults = week.shifts.filter(s => s.kind === 'work' && !explicit.has(s.id));
+    const defaults = week.shifts.filter(s => s.kind === 'work' && !explicit.has(s.id) && !explicit.has(familyRef(familyOf(s))));
     return [...week.needs, ...defaults.map(s => ({shift:s.id, role:'', counts:Array(7).fill(1)}))];
   }
   function requiredStaff(rows, day, role='') {
@@ -382,6 +461,12 @@ const Core = (() => {
     }
     const required = new Set(needs.filter(n => n.counts[day] > 0).map(n => n.shift));
     const spans = week.shifts.filter(s => required.has(s.id)).flatMap(segments);
+    for (const ref of required) if (isFamily(ref)) {
+      const options = week.shifts.filter(s => matches(s,ref)).map(segments);
+      if (!options.length) continue;
+      const start = Math.max(...options.map(v => v[0][0])), end = Math.min(...options.map(v => v.at(-1)[1]));
+      if (end > start) spans.push([start,end]);
+    }
     if (!spans.length) return null;
     return [Math.min(...spans.map(z => z[0])), Math.max(...spans.map(z => z[1]))];
   }
@@ -393,7 +478,7 @@ const Core = (() => {
     for (const n of needs) {
       for (let d = 0; d < 7; d++) if (n.counts[d]) res.push({
         kind:'base', d, shift:n.shift, role:n.role, need:n.counts[d], external:0,
-        label:days[d] + ' · ' + shifts[n.shift].name + (n.role ? ' · ' + n.role : '')
+        label:days[d] + ' · ' + refName(w,n.shift) + (n.role ? ' · ' + n.role : '')
       });
     }
     const cuts = new Set(), external = [], localSpans = [];
@@ -406,8 +491,15 @@ const Core = (() => {
         cuts.add(a); cuts.add(b);
         if (week === w) localSpans.push([a,b]);
       }
-      if (week !== w) for (const p of week.team) {
-        for (const [a,b] of slots.get(cell(week,p.id,local)?.s) || []) external.push({a,b,role:p.role});
+      for (const p of week.team) {
+        const c = cell(week,p.id,local);
+        if (!c || (week === w && !c.parts)) continue;
+        for (const [start,end] of segments(assignedShift(week,p.id,local))) {
+          const a = offset + start, b = offset + end;
+          cuts.add(a); cuts.add(b);
+          if (week === w) localSpans.push([a,b]);
+          else external.push({a,b,role:p.role});
+        }
       }
     }
     const boundaries = [...cuts].sort((a,b) => a - b);
@@ -428,7 +520,7 @@ const Core = (() => {
       if (range) addPeriod(d*1440 + range[0], d*1440 + range[1], {kind:'service', d, role:'', need:1});
     }
     const adjacent = [...(prev?.events || []).filter(e => e.date === add(w.key,-1) && clock(e.end) < clock(e.start)), ...(next?.events || []).filter(e => e.date === add(w.key,7))];
-    const lastReach = Math.max(7*1440, ...w.shifts.flatMap(s => segments(s).map(z => 6*1440 + z[1])));
+    const lastReach = Math.max(7*1440, ...localSpans.map(z => z[1]));
     for (const e of [...w.events, ...adjacent]) {
       const d = Math.round((date(e.date) - date(w.key)) / 86400000);
       const a = d*1440 + clock(e.start);
@@ -439,8 +531,8 @@ const Core = (() => {
     return res;
   }
   function covers(t, p, d, s, parts) {
-    if (!s || s.kind !== 'work' || (t.role && t.role !== p.role)) return false;
-    if (t.kind === 'base') return t.d === d && t.shift === s.id;
+    if (!s || s.kind !== 'work' || !allowed(s,p.role) || (t.role && t.role !== p.role)) return false;
+    if (t.kind === 'base') return t.d === d && matches(s,t.shift);
     return (parts || segments(s)).some(([a,b]) => d*1440 + a <= t.a && d*1440 + b >= t.b);
   }
   // Primero se cubren los turnos vacíos y el horario de servicio. Después, la dotación y los refuerzos.
@@ -467,12 +559,20 @@ const Core = (() => {
       b += 1440;
     const byTime = new Map();
     const points = new Set([a]);
-    const slots = [], needs = coverageNeeds(w), service = [];
+    const slots = [], needs = coverageNeeds(w), service = [], shared = [];
     for (let day = Math.max(0, d - 1); day <= Math.min(6, d + 1); day++) {
       const range = !role && serviceRange(w,day,needs);
       if (range) {
         const start = day*1440 + range[0], end = day*1440 + range[1];
         if (start < b && end > a) { service.push([start,end]); points.add(Math.max(start,a)); }
+      }
+      for (const ref of new Set(needs.filter(n => isFamily(n.shift)).map(n => n.shift))) {
+        const n = requiredStaff(needs.filter(row => row.shift === ref),day,role);
+        if (!n) continue;
+        const variants = w.shifts.filter(s => matches(s,ref) && (!role || allowed(s,role)));
+        const options = variants.map(s => segments(s).map(([x,y]) => [x+day*1440,y+day*1440]));
+        for (const list of options) for (const span of list) for (const v of span) if (v>a && v<b) points.add(v);
+        if (options.length) shared.push({ref,day,n,options});
       }
       for (const s of w.shifts) {
         const req = needs.filter(n => n.shift === s.id);
@@ -481,7 +581,7 @@ const Core = (() => {
           const u = day * 1440 + x,
             v = day * 1440 + y;
           if (n && u < b && v > a) {
-            slots.push([u, v, n]);
+            slots.push([u,v,n,familyRef(familyOf(s)),day]);
             if (u > a)
               points.add(u);
             if (v < b)
@@ -491,17 +591,63 @@ const Core = (() => {
       }
     }
     for (const t of points) {
-      const total = slots.filter(([x,y]) => x <= t && t < y).reduce((sum,q) => sum + q[2], 0);
+      const active = slots.filter(([x,y]) => x <= t && t < y);
+      let total = active.reduce((sum,q) => sum + q[2],0);
+      for (const g of shared) if (g.options.every(list => list.some(([x,y]) => x <= t && t < y))) {
+        const specific = active.filter(slot => slot[3] === g.ref && slot[4] === g.day).reduce((sum,q) => sum + q[2],0);
+        total += Math.max(0,g.n - specific);
+      }
       byTime.set(t, Math.max(total, Number(service.some(([x,y]) => x <= t && t < y))));
     }
     return Math.max(0, ...byTime.values())
   }
-  function audit(w, prev=null, next=null) {
+  const rotationSettings = week => ({lookback:8,every:0,cap:0,since:week.key,...week.rotation});
+  const weeksApart = (a,b) => Math.round((date(a) - date(b)) / 604800000);
+  function pastWeeks(week,weeks) {
+    const {lookback,every} = rotationSettings(week);
+    const start = add(week.key,-7 * Math.max(lookback,every));
+    return (weeks || []).filter(w => w && w.key < week.key && w.key >= start).sort((a,b) => b.key.localeCompare(a.key));
+  }
+  const rotationKey = s => s?.kind === 'off' ? 'libre' : s?.kind === 'work' ? (familyOf(s) || s.id) : '';
+  function personHistory(w,p,history) {
+    const settings = rotationSettings(w), daysSeen = days.map(() => new Map()), counts = new Map();
+    let lastFree = Infinity, earliest = 0;
+    for (const week of history) {
+      const age = weeksApart(w.key,week.key);
+      const row = days.map((_,d) => assignedShift(week,p.id,d));
+      if (!row.some(Boolean)) continue;
+      earliest = Math.max(earliest,age);
+      if (row[5]?.kind === 'off' && row[6]?.kind === 'off') lastFree = Math.min(lastFree,age);
+      if (age > settings.lookback) continue;
+      const weight = 1 / age;
+      row.forEach((s,d) => {
+        const key = rotationKey(s);
+        if (!key) return;
+        daysSeen[d].set(key,(daysSeen[d].get(key) || 0) + weight);
+        counts.set(key,(counts.get(key) || 0) + weight);
+      });
+    }
+    const age = Math.min(lastFree,earliest + 1);
+    const since = Math.max(0,weeksApart(w.key,settings.since));
+    const due = !!settings.every && since + 1 >= settings.every && age >= settings.every;
+    return {daysSeen,counts,age,due};
+  }
+  function weekendQuota(w) {
+    const {every,since,cap} = rotationSettings(w);
+    if (!every) return 0;
+    const phase = ((weeksApart(w.key,since) % every) + every) % every;
+    const n = w.team.length;
+    return Math.min(cap || n, Math.floor((phase+1)*n/every) - Math.floor(phase*n/every));
+  }
+  function audit(w, prev=null, next=null, history=prev ? [prev] : []) {
     const map = shiftMap(w),
       ts = targets(w, prev, next),
       actual = ts.map(t => t.external),
       issues = [],
       staff = [];
+    const settings = rotationSettings(w), past = pastWeeks(w,history);
+    const overdue = [];
+    let weekendsOff = 0;
     let blank = 0,
       assigned = 0,
       contract = 0,
@@ -509,7 +655,13 @@ const Core = (() => {
     for (const p of w.team) {
       const row = Array.from({
         length: 7
-      }, (_, d) => map[cell(w, p.id, d)?.s]);
+      }, (_, d) => assignedShift(w,p.id,d,map));
+      if (settings.every) {
+        const full = row[5]?.kind === 'off' && row[6]?.kind === 'off';
+        if (full) weekendsOff++;
+        else if (personHistory(w,p,past).due)
+          overdue.push({p,row});
+      }
       const hoursDone = row.reduce((n, s) => n + minutes(s), 0);
       assigned += hoursDone;
       contract += p.contract;
@@ -528,6 +680,7 @@ const Core = (() => {
           blank++;
           continue
         }
+        if (!allowed(s,p.role)) issues.push({kind:'role',text:p.name + ' · ' + days[d] + ' · ' + s.name + ' no admite el puesto ' + p.role + '.'});
         const parts = segments(s);
         if (parts.length) {
           const a = d * 1440 + parts[0][0];
@@ -550,7 +703,7 @@ const Core = (() => {
           kind: 'hard',
           text: p.name + ' · descanso insuficiente antes de la semana siguiente.'
         });
-      for (const r of rulesFor(w, p.id)) {
+      for (const r of rulesForWeek(w, p.id)) {
         const mask = Array.from({
           length: 7
         }, (_, d) => interval(w, r, d));
@@ -578,6 +731,24 @@ const Core = (() => {
           text: p.name + ' · ' + hours(hoursDone) + ' de ' + hours(p.contract) + ' h · ' + hours(Math.abs(hoursDone - p.contract)) + (hoursDone > p.contract ? ' h extra.' : ' h por debajo del contrato.')
         })
     }
+    for (const {p,row} of overdue) {
+      const details = [];
+      for (const d of [5,6]) {
+        const shift = row[d];
+        if (!shift || shift.kind === 'off') continue;
+        const locked = cell(w,p.id,d)?.lock;
+        const fixed = rulesForWeek(w,p.id).some(r => r.hard && ['fixed','work'].includes(r.type) && interval(w,r,d));
+        const needed = ts.some((t,i) => t.kind !== 'event' && actual[i] <= t.need && covers(t,p,d,shift));
+        const why = locked ? 'casilla bloqueada' : fixed ? 'regla obligatoria' : needed ? 'cubre un mínimo de personal' : 'asignado';
+        details.push(days[d] + ' · ' + shift.name + ' (' + why + ')');
+      }
+      issues.push({kind:'rotation',text:p.name + ' · ' + p.role + ' · sábado y domingo pendientes tras ' +
+        settings.every + ' semanas.' + (details.length ? ' ' + details.join('. ') + '.' : '')});
+    }
+    if (settings.every && settings.cap && weekendsOff > settings.cap)
+      issues.push({kind:'rotation', text:'Sábado y domingo · libran ' + weekendsOff + ' personas. El máximo configurado es ' + settings.cap + '.'});
+    if (settings.every && settings.cap && settings.cap * settings.every < w.team.length)
+      issues.push({kind:'rotation-warning',text:'En ' + settings.every + ' semanas hay sitio para ' + settings.cap * settings.every + ' fines de semana libres individuales para ' + w.team.length + ' personas.'});
     const gaps = [];
     ts.forEach((t,i) => {
       const missing = t.need - actual[i];
@@ -618,10 +789,12 @@ const Core = (() => {
     chk(state?.format === 'TurnosBell' && state.version === 1 && name(state.store) && Array.isArray(state.weeks) && state.weeks.length && unique(state.weeks, 'key'), 'Formato de copia o versión incompatible.');
     for (const w of state.weeks) {
       chk(validDate(w.key) && monday(w.key) === w.key && typeof w.closed === 'boolean' && int(w.rest, 0, 1440) && typeof w.allowOver === 'boolean', 'Semana o descanso.');
-      chk(unique(w.team) && w.team.length && w.team.every(p => ident(p.id) && name(p.name) && name(p.role) && int(p.contract, 0, 10080)), 'Empleado, puesto o contrato.');
+      chk(unique(w.team) && w.team.every(p => ident(p.id) && name(p.name) && name(p.role) && int(p.contract, 0, 10080)), 'Empleado, puesto o contrato.');
       chk(unique(w.shifts) && w.shifts.length && new Set(w.shifts.map(s => norm(s.code))).size === w.shifts.length, 'Códigos de turno repetidos.');
       for (const s of w.shifts) {
         chk(ident(s.id) && name(s.name) && name(s.code) && s.code.length <= 12 && /^#[a-fA-F0-9]{6}$/.test(s.color) && ['work', 'off', 'absence'].includes(s.kind) && Array.isArray(s.parts) && int(s.pause, 0, 1439) && int(s.credit, 0, 1440), 'Tipo de turno.');
+        chk(s.family === undefined || s.family === '' || Object.hasOwn(families,s.family), 'Grupo de turno.');
+        chk(s.roles === undefined || (Array.isArray(s.roles) && s.roles.every(name) && new Set(s.roles).size === s.roles.length), 'Puestos permitidos.');
         if (s.kind === 'work') {
           chk(s.parts.length >= 1 && s.parts.length <= 2 && s.parts.every(z => Array.isArray(z) && z.length === 2 && isTime(z[0]) && isTime(z[1]) && z[0] !== z[1]), 'Horas de entrada y salida.');
           const z = segments(s);
@@ -634,7 +807,7 @@ const Core = (() => {
         sm = shiftMap(w);
       chk(w.plan && typeof w.plan === 'object' && !Array.isArray(w.plan), 'Cuadrante.');
       for (const [pid, row] of Object.entries(w.plan))
-        chk(ppl.has(pid) && Array.isArray(row) && row.length === 7 && row.every(c => c === null || (Object.hasOwn(sm, c?.s) && typeof c.lock === 'boolean')), 'Asignación sin empleado o turno reconocido.');
+        chk(ppl.has(pid) && Array.isArray(row) && row.length === 7 && row.every(c => c === null || (Object.hasOwn(sm, c?.s) && typeof c.lock === 'boolean' && (c.parts === undefined || (c.lock && sm[c.s].kind === 'work' && validateParts({...sm[c.s],parts:c.parts}))))), 'Asignación sin empleado o turno reconocido.');
       const general = w.teamRules === undefined ? [] : w.teamRules;
       chk(unique(w.rules) && unique(general) && unique(w.needs) && unique(w.events), 'Listas de reglas, cobertura o eventos.');
       chk(w.rules.every(r => ppl.has(r.person)) && general.every(r => !Object.hasOwn(r, 'person')), 'Destinatario de la regla.');
@@ -643,13 +816,20 @@ const Core = (() => {
       for (const r of rules) {
         chk(ident(r.id) && Object.hasOwn(rnames, r.type) && typeof r.hard === 'boolean' && Array.isArray(r.days) && r.days.length && r.days.every(d => int(d, 0, 6)) && new Set(r.days).size === r.days.length && (!r.from || validDate(r.from)) && (!r.to || validDate(r.to)) && (!r.from || !r.to || r.from <= r.to), 'Regla o fechas.');
         if (['fixed', 'ban', 'only', 'shiftCount'].includes(r.type))
-          chk(Object.hasOwn(sm, r.shift) && (r.type !== 'only' || sm[r.shift].kind === 'work'), 'Turno de una regla.');
+          chk(w.shifts.some(s => matches(s,ruleShift(r,w.shifts)) && (r.type !== 'only' || s.kind === 'work')), 'Turno de una regla.');
         if (counts.includes(r.type))
           chk(int(r.n, 0, 7) && ['min', 'eq', 'max'].includes(r.op), 'Cantidad de una regla.')
       }
       chk(new Set(w.needs.map(n => JSON.stringify([n.shift, n.role]))).size === w.needs.length, 'Mínimo de cobertura duplicado.');
       for (const n of w.needs)
-        chk(ident(n.id) && sm[n.shift]?.kind === 'work' && typeof n.role === 'string' && n.role.length <= 160 && Array.isArray(n.counts) && n.counts.length === 7 && n.counts.every(c => int(c, 0, 9999)), 'Necesidad de cobertura.');
+        chk(ident(n.id) && w.shifts.some(s => s.kind === 'work' && matches(s,n.shift)) && typeof n.role === 'string' && n.role.length <= 160 && Array.isArray(n.counts) && n.counts.length === 7 && n.counts.every(c => int(c, 0, 9999)), 'Necesidad de cobertura.');
+      if (w.rotation !== undefined) {
+        const r = rotationSettings(w);
+        chk(int(r.lookback,1,52) && int(r.every,0,52) && int(r.cap,0,9999) && validDate(r.since) && monday(r.since) === r.since,'Rotación de la semana.');
+      }
+      if (w.inactive !== undefined) {
+        chk(Array.isArray(w.inactive) && w.inactive.every(x => x?.person && ident(x.person.id) && !ppl.has(x.person.id) && name(x.person.name) && name(x.person.role) && int(x.person.contract,0,10080) && Array.isArray(x.rules) && x.rules.every(r => r.person === x.person.id && ident(r.id))) && new Set(w.inactive.map(x => x.person.id)).size === w.inactive.length,'Personas retiradas de la semana.');
+      }
       if (w.serviceHours !== undefined) chk(Array.isArray(w.serviceHours) && w.serviceHours.length === 7 &&
         w.serviceHours.every(day => day === null || (day && isTime(day.start) && isTime(day.end))), 'Horario de servicio de la semana.');
       for (const e of w.events)
@@ -658,6 +838,8 @@ const Core = (() => {
     chk(state.weeks.some(w => w.key === state.active), 'Semana seleccionada.');
     if (state.roles === undefined) state.roles = rolesFromWeeks(state.weeks);
     chk(Array.isArray(state.roles) && state.roles.length && state.roles.every(name) && new Set(state.roles).size === state.roles.length, 'Tipos de puestos.');
+    if (state.roleStyles !== undefined) chk(Array.isArray(state.roleStyles) && unique(state.roleStyles,'role') &&
+      state.roleStyles.every(s => name(s.role) && int(s.order,1,9999) && /^#[a-fA-F0-9]{6}$/.test(s.color)), 'Orden o color de un puesto.');
     return state
   }
   return {
@@ -680,6 +862,9 @@ const Core = (() => {
     id,
     copy,
     defaultRoles, defaultTeamRole, rolesFromWeeks, addRole, rulesFor, saveRule, scheduleStatus,
+    families, familyOf, familyRef, isFamily, matches, allowed, refName, ruleShift, rulesForWeek,
+    roleStyle, contrastInk, orderedTeam, takeOut, availableStaff, putBack, assignedShift, validateParts,
+    rotationSettings, pastWeeks, rotationKey, personHistory, weekendQuota,
     isTime,
     segments,
     minutes,
