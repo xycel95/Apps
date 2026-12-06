@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "turnos-bell",
   "name": "Turnos Bell",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "release_date": "2026-12-06",
   "summary": "Cuadrantes por puesto con rotación de horarios y fines de semana, mínimos compartidos, edición de jornadas y gestión semanal del equipo.",
   "platforms": [
@@ -21,19 +21,19 @@
   "source_url": "https://github.com/xycel95/Apps/tree/turnos-bell/apps/turnos-bell/Codigo",
   "download": {
     "available": true,
-    "filename": "TurnosBell_1.6.0_Windows.zip",
-    "path": "apps/turnos-bell/descargas/TurnosBell_1.6.0_Windows.zip",
-    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/TurnosBell_1.6.0_Windows.zip",
-    "sha256": "d2d0a138e1218efbbfa37251a2901dc4519336b6bee7294080d2af1664f07105",
-    "size_bytes": 290568,
+    "filename": "TurnosBell_1.6.1_Windows.zip",
+    "path": "apps/turnos-bell/descargas/TurnosBell_1.6.1_Windows.zip",
+    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/TurnosBell_1.6.1_Windows.zip",
+    "sha256": "3ca6725f8ea0769d6415102b50e2a6f9bb90ac8e08a7858df9c5563183acd77d",
+    "size_bytes": 290733,
     "integrity_url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/SHA256SUMS.txt"
   },
   "executable": {
     "available": true,
     "filename": "TurnosBell.exe",
-    "path": "apps/turnos-bell/descargas/versiones/1.6.0/TurnosBell.exe",
-    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/versiones/1.6.0/TurnosBell.exe",
-    "sha256": "254b6708179efb9fe5ff7946ffb801b693083c18c5a6a8dff372f0d1ded18f45",
+    "path": "apps/turnos-bell/descargas/versiones/1.6.1/TurnosBell.exe",
+    "url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/versiones/1.6.1/TurnosBell.exe",
+    "sha256": "2689e7218ce01cfda90610e3be2457b83d07580b9102bd3fc94d0ef50e6700ac",
     "size_bytes": 316416,
     "integrity_url": "https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/descargas/SHA256SUMS.txt"
   },

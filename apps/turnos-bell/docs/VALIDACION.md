@@ -1,4 +1,10 @@
-# Comprobaciones de Turnos Bell 1.6.0
+# Comprobaciones de Turnos Bell 1.6.1
+
+Se abrió la interfaz extraída del ejecutable en WebKit sobre Linux. Se revisó el texto de cada categoría al abrir el formulario, cambiar el selector y recuperar un borrador. Las tres confirmaciones identificaron el tipo de aviso. Se comprobó que la ventana conserva el mensaje al cambiar de categoría y al perder la conexión. La prueba utilizó respuestas de correo simuladas.
+
+Pasaron las 30 pruebas del modelo y el generador y los ensayos del actualizador y de salida. Se comprobó la versión del ejecutable x64. La ejecución nativa en Windows con Edge queda pendiente.
+
+## Comprobaciones de Turnos Bell 1.6.0
 
 - Se compiló el ejecutable Windows x64 y se probó en WebKit sobre Linux la interfaz extraída del propio archivo. El formulario se abrió desde el primer inicio y desde un cuadrante de prueba.
 - Con el servicio de correo simulado se verificaron los tres tipos de aviso, el rechazo de texto vacío, la conservación del borrador, los fallos de conexión y los reintentos con la misma referencia. La ventana solo confirmó un acuse con el origen, el marco y los identificadores esperados.

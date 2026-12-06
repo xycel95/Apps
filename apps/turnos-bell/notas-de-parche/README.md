@@ -1,8 +1,12 @@
 # Notas de parche
 
+## 1.6.1 · 6 de diciembre de 2026
+
+El texto de **Sugerencias y errores** cambia al elegir un tipo de aviso. Al terminar el envío, la confirmación indica «Sugerencia enviada», «Propuesta de cambio enviada» o «Aviso de error enviado».
+
 ## 1.6.0 · 6 de diciembre de 2026
 
-Pulsa **Sugerencias y errores**, elige el tipo de aviso y escribe tu mensaje. El botón **Enviar** lo manda por correo a XyceL desde la aplicación. Si se interrumpe la conexión, puedes volver a enviar el mismo texto y se conserva la referencia del aviso.
+Pulsa **Sugerencias y errores**, elige el tipo de aviso y escribe tu mensaje. El botón **Enviar** lo manda desde la aplicación. Si se interrumpe la conexión, puedes volver a enviar el mismo texto y se conserva la referencia del aviso.
 
 ## 1.5.0 · 6 de diciembre de 2026
 

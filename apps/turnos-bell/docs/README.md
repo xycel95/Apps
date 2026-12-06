@@ -2,7 +2,7 @@
 
 ## Enviar una sugerencia o comunicar un error
 
-Pulsa **Sugerencias y errores** en la barra superior. Elige **Sugerencia**, **Propuesta de cambio** o **Error**, escribe el mensaje y pulsa **Enviar**. La aplicación te confirma cuándo el servicio de correo ha aceptado el aviso. Si falla la conexión, conserva el texto mientras siga abierta y puedes reintentarlo. El correo incluye el tipo de aviso, la versión y lo que hayas escrito.
+Pulsa **Sugerencias y errores** en la barra superior. Elige **Sugerencia**, **Propuesta de cambio** o **Error**, escribe el mensaje y pulsa **Enviar**. El texto bajo el mensaje cambia con la opción que elijas. La aplicación confirma el tipo de aviso enviado cuando el servicio lo acepta. Si falla la conexión, conserva el texto mientras siga abierta y puedes reintentarlo. El aviso incluye tu mensaje, la categoría seleccionada y la versión de Turnos Bell.
 
 ## Preparar el primer cuadrante
 

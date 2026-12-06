@@ -11,6 +11,6 @@ Turnos Bell ayuda a la persona que prepara los horarios a saber quién trabaja, 
 - Genera una propuesta, revisa las incompatibilidades y decide qué cambios aplicar. Puedes bloquear casillas editadas a mano, revisar las horas extra o pendientes y guardar la semana como definitiva.
 - Recupera semanas por mes y año, importa o exporta Excel y prepara hojas para el corcho con el logo, el nombre del restaurante y el estado del horario. Cada tienda tiene su propio archivo de copia. Ábrelo en otro ordenador o cambia de restaurante desde el cuadrante. La copia se actualiza cada cinco minutos y también puedes guardarla a mano.
 - Elige tema claro, oscuro o el del sistema. El botón «Buscar actualizaciones» consulta el canal de GitHub e instala la nueva versión que encuentre.
-- Envía sugerencias, propuestas de cambio y errores a XyceL desde la aplicación.
+- Envía sugerencias, propuestas de cambio y avisos de error desde la aplicación.
 
 Turnos Bell es una herramienta independiente de planificación. Taco Bell es una marca de sus titulares.

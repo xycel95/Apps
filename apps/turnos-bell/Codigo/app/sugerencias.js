@@ -1,7 +1,11 @@
 'use strict';
 (() => {
   const channel = 'https://raw.githubusercontent.com/xycel95/Apps/turnos-bell/apps/turnos-bell/actualizaciones/sugerencias.txt';
-  const types = [['sugerencia','Sugerencia'], ['cambio','Propuesta de cambio'], ['error','Error']];
+  const types = {
+    sugerencia: {label:'Sugerencia', hint:'Se enviará tu sugerencia.', sent:'Sugerencia enviada'},
+    cambio: {label:'Propuesta de cambio', hint:'Se enviará tu propuesta de cambio.', sent:'Propuesta de cambio enviada'},
+    error: {label:'Error', hint:'Se enviará tu aviso de error.', sent:'Aviso de error enviado'}
+  };
   const responses = {
     datos: 'Revisa el tipo de aviso y escribe un mensaje de hasta 4.000 caracteres.',
     limite: 'El servicio ha alcanzado su límite de envíos. Tu texto sigue aquí para intentarlo más tarde.',
@@ -78,9 +82,10 @@
   }
 
   handlers.feedback = () => {
-    const body = field('Tipo de aviso',sel('tipo',types,draft.type)) +
+    const choices = Object.entries(types).map(([id,type])=>[id,type.label]);
+    const body = field('Tipo de aviso',sel('tipo',choices,draft.type,'aria-describedby="feedback-hint"')) +
       field('Mensaje','<textarea name="mensaje" rows="6" required maxlength="4000" autofocus>'+E(draft.text)+'</textarea>') +
-      '<p class="hint">XyceL recibirá por correo el mensaje, el tipo de aviso y la versión de Turnos Bell.</p>'+
+      '<p class="hint" id="feedback-hint" aria-live="polite">'+E(types[draft.type].hint)+'</p>'+
       '<p id="feedback-status" role="status" aria-live="polite"></p>';
     let active = true;
     let request;
@@ -101,7 +106,7 @@
         await send(report,request.signal);
         if (active) {
           draft={type:'sugerencia',text:'',id:''};
-          message('Mensaje enviado','Tu aviso se ha enviado por correo a XyceL. Gracias por escribir.');
+          message(types[type].sent,'Gracias por escribir.');
         }
       } catch (error) {
         if (active) {
@@ -119,6 +124,7 @@
     });
     function remember() {
       const type=form.elements.tipo.value, text=form.elements.mensaje.value;
+      if (type!==draft.type) $('#feedback-hint',form).textContent=types[type].hint;
       if (type!==draft.type || text.trim()!==draft.text.trim()) draft.id='';
       draft.type=type; draft.text=text;
     }
