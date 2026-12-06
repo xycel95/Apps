@@ -1,5 +1,9 @@
 # Notas de parche
 
+## 1.6.0 · 6 de diciembre de 2026
+
+Pulsa **Sugerencias y errores**, elige el tipo de aviso y escribe tu mensaje. El botón **Enviar** lo manda por correo a XyceL desde la aplicación. Si se interrumpe la conexión, puedes volver a enviar el mismo texto y se conserva la referencia del aviso.
+
 ## 1.5.0 · 6 de diciembre de 2026
 
 - Ordena los puestos por posición y elige un color para las filas de cada puesto.

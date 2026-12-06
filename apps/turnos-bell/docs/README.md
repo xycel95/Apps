@@ -1,5 +1,9 @@
 # Cómo funciona y guía
 
+## Enviar una sugerencia o comunicar un error
+
+Pulsa **Sugerencias y errores** en la barra superior. Elige **Sugerencia**, **Propuesta de cambio** o **Error**, escribe el mensaje y pulsa **Enviar**. La aplicación te confirma cuándo el servicio de correo ha aceptado el aviso. Si falla la conexión, conserva el texto mientras siga abierta y puedes reintentarlo. El correo incluye el tipo de aviso, la versión y lo que hayas escrito.
+
 ## Preparar el primer cuadrante
 
 1. Abre **TurnosBell.exe**. En **Archivos de restaurante**, elige **Crear restaurante** para seleccionar la carpeta y el nombre del archivo JSON. Si ya tienes una copia, pulsa **Abrir archivo**, selecciónala y confirma el restaurante. Puedes explorar «Probar con un ejemplo» antes de introducir el equipo.

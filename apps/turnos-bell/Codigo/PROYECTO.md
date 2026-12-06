@@ -10,6 +10,7 @@ El ejecutable abre la interfaz local en una ventana de Microsoft Edge con un per
 - `app/excel.js` lee y escribe libros Office Open XML. `files.js` implementa las equivalencias de importación, las copias, las imágenes y la impresión.
 - `windows/inicio.c` instala la interfaz en la carpeta local del usuario e inicia la ventana de la aplicación.
 - `app/theme.js` aplica el tema al cargar y al cambiar la preferencia. `app/desktop.js` presenta el botón de actualización y el progreso de la instalación.
+- `app/sugerencias.js` gestiona el formulario de avisos y la confirmación por el servicio de correo. `actualizaciones/sugerencias.txt` identifica el despliegue público de Google Apps Script. Usa únicamente el identificador de un despliegue comprobado con el buzón de destino. El ejecutable construye la dirección en el dominio fijo de Google.
 - `windows/actualizar.c` consulta el canal por HTTPS mediante WinHTTP y verifica el binario con BCrypt y el recurso de versión PE. El canal y la carpeta de los binarios están fijados en el programa.
 
 ## Compilación

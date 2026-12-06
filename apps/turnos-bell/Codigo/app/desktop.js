@@ -5,6 +5,7 @@ function desktopButtons() {
   return '<div class="desktop-tools"><label class="theme-control">'+ic('sun')+
     '<span class="sr">Tema de la aplicación</span><select aria-label="Tema de la aplicación" data-theme-choice>'+
     options(choices,Theme.value())+'</select></label>'+
+    btn('Sugerencias y errores','feedback','comment','small')+
     '<button type="button" class="btn small update-button" data-do="update" title="Buscar actualizaciones · Versión '+APP_VERSION+'">'+
     ic('refresh')+'<span>Buscar actualizaciones</span></button></div>';
 }

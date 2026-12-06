@@ -1,4 +1,4 @@
 TurnosBell/1
-version=1.5.0
-size=309760
-sha256=88b59d6edb87ab896f30a17ee3b2b89fff6c35af8f44e3fc280caf7ae46f1ee4
+version=1.6.0
+size=316416
+sha256=254b6708179efb9fe5ff7946ffb801b693083c18c5a6a8dff372f0d1ded18f45
