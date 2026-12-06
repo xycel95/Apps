@@ -15,7 +15,7 @@ def manifest_bytes():
 def bundle():
     app=BASE/'app'
     html=(app/'index.html').read_text(encoding='utf-8')
-    for f in ('theme','model','solver','excel','ui','desktop','config','files','backup'):
+    for f in ('theme','model','solver','excel','ui','desktop','sugerencias','config','files','backup'):
         html=html.replace('/* '+f+'.js */',(app/(f+'.js')).read_text(encoding='utf-8'))
     html=html.replace('/* style.css */',(app/'style.css').read_text(encoding='utf-8'))
     import base64

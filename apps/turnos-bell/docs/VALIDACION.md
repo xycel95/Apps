@@ -1,4 +1,10 @@
-# Comprobaciones de Turnos Bell 1.5.0
+# Comprobaciones de Turnos Bell 1.6.0
+
+- Se compiló el ejecutable Windows x64 y se probó en WebKit sobre Linux la interfaz extraída del propio archivo. El formulario se abrió desde el primer inicio y desde un cuadrante de prueba.
+- Con el servicio de correo simulado se verificaron los tres tipos de aviso, el rechazo de texto vacío, la conservación del borrador, los fallos de conexión y los reintentos con la misma referencia. La ventana solo confirmó un acuse con el origen, el marco y los identificadores esperados.
+- Pasaron las 30 pruebas del modelo y el generador y los ensayos del actualizador y de salida. La prueba nativa de Windows con Edge queda pendiente.
+
+## Comprobaciones de Turnos Bell 1.5.0
 
 - Pasaron 30 pruebas del modelo y del generador. Se probaron aperturas alternativas, permisos por puesto, reglas de turno fijo, mínimos individuales y de grupo, jornadas partidas, ajustes de tiempo y recuperación de fichas.
 - Se generaron ocho semanas consecutivas para ocho empleados, con un fin de semana libre cada cuatro semanas y un cupo de dos. Las cinco ventanas consecutivas de cuatro semanas incluyeron a las ocho personas. Los casos con cupo insuficiente o un sábado bloqueado mostraron sus avisos.

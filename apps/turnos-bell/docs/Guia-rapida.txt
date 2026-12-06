@@ -1,5 +1,5 @@
 ﻿TURNOS BELL · Guía rápida
-Versión 1.5.0 para Windows de 64 bits
+Versión 1.6.0 para Windows de 64 bits
 
 PRIMERA VEZ
 Abre TurnosBell.exe. Si has elegido el ZIP, extráelo primero. La ventana utiliza Microsoft Edge instalado en el ordenador. Puedes mover el ejecutable a la carpeta que prefieras. En el mismo usuario de Windows seguirá abriendo tus semanas guardadas.
@@ -37,6 +37,9 @@ EXCEL, IMPRESIÓN Y COPIAS
 • Para el corcho, pulsa el icono de impresora, elige «Un día concreto» y selecciona la fecha. Puedes imprimir o seleccionar «Guardar como PDF». También puedes guardar una imagen PNG. El PDF y el PNG incluyen el logo de Taco Bell, el nombre del restaurante y el estado Borrador o Definitivo.
 • «Archivos → Importar Excel» admite libros .xlsx con una fila por empleado y una columna por día. Elige la hoja y la semana de destino, asocia las columnas y revisa los nombres de los empleados y de los turnos antes de confirmar.
 • Para cambiar de ordenador, elige «Archivos → Guardar copia». Lleva el archivo .json y el ejecutable al otro equipo y pulsa «Restaurar una copia» en la pantalla inicial. La restauración te mostrará qué datos va a cargar antes de sustituir los actuales.
+
+SUGERENCIAS Y ERRORES
+Pulsa «Sugerencias y errores», elige un tipo, escribe tu mensaje y pulsa «Enviar». XyceL recibe por correo el aviso con la versión de Turnos Bell. Si se interrumpe la conexión, puedes reintentarlo con el mismo texto mientras la aplicación siga abierta.
 
 TEMA Y ACTUALIZACIONES
 En la parte superior puedes elegir Tema oscuro, Tema claro o Tema del sistema. La elección se recuerda al volver a entrar. La impresión del corcho conserva el fondo blanco.

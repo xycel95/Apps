@@ -1,5 +1,7 @@
 # Estado del proyecto
 
+La 1.6.0 incorpora «Sugerencias y errores» en la configuración inicial y el cuadrante. La ventana guarda el borrador en memoria. Al enviar, lee el identificador público del servicio de correo de la rama y envía la categoría, versión y mensaje, con una referencia aleatoria para reintentos. Solo muestra la confirmación al recibir el acuse del servicio para ese envío. El estado del restaurante y las copias de seguridad quedan en el equipo.
+
 La versión 1.5.0 ordena los puestos con la lista del restaurante y guarda sus colores en `roleStyles`. Los turnos admiten `family` y `roles`. Una referencia `grupo:open`, `grupo:mid` o `grupo:close` identifica un grupo en las reglas y los mínimos. Las reglas anteriores del turno estándar admiten variantes de su familia. La selección de un horario concreto conserva la coincidencia exacta. La semana guarda el periodo de rotación y la fecha inicial de la regla de fines de semana. Solo se consulta el historial anterior a la fecha del cuadrante que se genera.
 
 Los cambios de tramos se guardan en la casilla bloqueada. El cómputo, descanso, cobertura, exportaciones e impresión usan el horario de esa casilla. Una semana nueva copia el turno habitual. `inactive` conserva la ficha y las reglas retiradas del cuadrante para recuperar su identidad. El esquema de copia sigue siendo compatible con las semanas anteriores.
